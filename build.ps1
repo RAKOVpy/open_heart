@@ -6,7 +6,9 @@ try {
     $archive = Join-Path $out.FullName 'open-heart-2027.zip'
     $preview = Join-Path $out.FullName 'Открытое сердце.html'
     $calendar = 'open-heart-2027.ics'
-    $files = @('index.html', 'style.css', 'main.js', $calendar, 'assets')
+    $files = @('index.html', 'style.css', 'main.js', $calendar, 'assets',
+               'compose.yaml', 'Dockerfile', '.dockerignore', '.env.example',
+               'server.py', 'export.py', 'requirements.txt', 'README.md')
     Compress-Archive -LiteralPath $files -DestinationPath $archive -Force
 
     # Одна автономная копия для просмотра и пересылки.

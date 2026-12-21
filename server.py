@@ -1,0 +1,174 @@
+"""Один процесс Waitress и один последовательный экспорт в Яндекс Диск."""
+import json
+import logging
+import os
+import re
+import sqlite3
+import threading
+import time
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from flask import Flask, abort, request, send_from_directory
+from waitress import serve
+
+from export import DAYS, PLANS, sync_sheet
+
+ROOT = Path(__file__).parent.resolve()
+DATABASE = Path(os.getenv("DATA_DIR", ROOT / "data")) / "registrations.sqlite3"
+TOKEN = os.getenv("YANDEX_DISK_TOKEN", "").strip()
+ENABLED = os.getenv("REGISTRATION_OPEN", "true").lower() == "true"
+READY = threading.Event()
+CHANGED = threading.Event()
+app = Flask(__name__, static_folder=None)
+app.config.update(MAX_CONTENT_LENGTH=8192)
+
+
+@contextmanager
+def database():
+    connection = sqlite3.connect(DATABASE, timeout=5)
+    connection.row_factory = sqlite3.Row
+    try:
+        with connection:
+            yield connection
+    finally:
+        connection.close()
+
+
+def initialize():
+    DATABASE.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with database() as db:
+        db.executescript("""
+            CREATE TABLE IF NOT EXISTS entries (
+                seq INTEGER PRIMARY KEY,
+                request_id TEXT UNIQUE NOT NULL,
+                created TEXT NOT NULL,
+                answers TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS sync (
+                singleton INTEGER PRIMARY KEY CHECK (singleton=1),
+                exported INTEGER NOT NULL DEFAULT -1,
+                checksum TEXT, pending TEXT
+            );
+            INSERT OR IGNORE INTO sync(singleton) VALUES(1);
+        """)
+
+
+def validate(data):
+    keys = {"id", "plan", "fullName", "city", "church", "days", "stay",
+            "children", "ages", "childMeals", "consent"}
+    if not isinstance(data, dict) or set(data) != keys or data["consent"] is not True:
+        abort(400)
+    if not isinstance(data["id"], str) or not re.fullmatch("[a-f0-9]{32}", data["id"]):
+        abort(400)
+    for name, options in (("plan", PLANS), ("days", DAYS),
+                          ("stay", ("yes", "no")), ("children", ("yes", "no"))):
+        if not isinstance(data[name], str) or data[name] not in options:
+            abort(400)
+    for name, limit in (("fullName", 160), ("city", 100), ("church", 160)):
+        text = data[name]
+        if not isinstance(text, str) or len(text) > limit or re.search(
+                r"[\x00-\x1f\x7f-\x9f\ud800-\udfff\ufffe\uffff]", text):
+            abort(400)
+        data[name] = text.strip()
+        if not data[name] and name != "church":
+            abort(400)
+    ages = data["ages"]
+    if (not isinstance(ages, list) or len(ages) > 50
+            or bool(ages) != (data["children"] == "yes")
+            or any(type(age) is not int or not 0 <= age < 18 for age in ages)):
+        abort(400)
+    if ages and data["plan"] != "basic":
+        if data["childMeals"] not in ("yes", "no"):
+            abort(400)
+    elif data["childMeals"] is not None:
+        abort(400)
+    return data
+
+
+@app.after_request
+def headers(response):
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; "
+        "object-src 'none'; form-action 'self'"
+    )
+    response.headers["Cache-Control"] = "no-store" if request.path.startswith("/api/") else "no-cache"
+    return response
+
+
+@app.get("/")
+@app.get("/<filename>")
+def site(filename="index.html"):
+    if filename not in ("index.html", "main.js", "style.css", "open-heart-2027.ics"):
+        abort(404)
+    return send_from_directory(ROOT, filename)
+
+
+@app.get("/assets/<path:filename>")
+def assets(filename):
+    return send_from_directory(ROOT / "assets", filename)
+
+
+@app.get("/api/status")
+def status():
+    return {"open": ENABLED and READY.is_set()}
+
+
+@app.post("/api/register")
+def register():
+    if not ENABLED or not READY.is_set():
+        abort(503)
+    if request.mimetype != "application/json" or request.headers.get("Sec-Fetch-Site") == "cross-site":
+        abort(403)
+    data = validate(request.get_json(silent=True))
+    key = data.pop("id")
+    answers = json.dumps(data, sort_keys=True, ensure_ascii=False)
+    created = datetime.now(timezone(timedelta(hours=5))).isoformat(timespec="seconds")
+    with database() as db:
+        inserted = db.execute(
+            "INSERT INTO entries(request_id,created,answers) VALUES(?,?,?) "
+            "ON CONFLICT(request_id) DO NOTHING", (key, created, answers)
+        ).rowcount
+        if not inserted and db.execute(
+            "SELECT answers FROM entries WHERE request_id=?", (key,)
+        ).fetchone()[0] != answers:
+            abort(409)
+    CHANGED.set()
+    return {"accepted": True}, 201 if inserted else 200
+
+
+def worker():
+    retries = 0
+    while True:
+        CHANGED.clear()
+        try:
+            sync_sheet(database, TOKEN)
+            if not READY.is_set():
+                logging.info("Таблица на Диске доступна.")
+                READY.set()
+            retries = 0
+            CHANGED.wait(300)
+            time.sleep(1)  # Объединить заявки, поступившие одновременно.
+        except Exception as exc:
+            # Ответы API, адрес загрузки, токен и анкеты в журнал не выводятся.
+            code = getattr(getattr(exc, "response", None), "status_code", None)
+            delay = min(300, 10 * 2 ** min(retries, 5))
+            logging.warning("Экспорт отложен (%s, HTTP %s). Повтор через %s с.",
+                            type(exc).__name__, code or "-", delay)
+            retries += 1
+            time.sleep(delay)
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
+    os.umask(0o077)
+    initialize()
+    if TOKEN:
+        threading.Thread(target=worker, daemon=True).start()
+    else:
+        logging.warning("Нет токена Диска. Включён просмотр без приёма заявок.")
+    serve(app, host=os.getenv("BIND_HOST", "127.0.0.1"), port=8080,
+          threads=4, max_request_body_size=8192, max_request_header_size=16384)
