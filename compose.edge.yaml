@@ -1,0 +1,9 @@
+services:
+  site:
+    networks:
+      default: {}
+      edge:
+        aliases: [openheartekb-site]
+networks:
+  edge:
+    external: true

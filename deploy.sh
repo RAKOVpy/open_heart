@@ -12,6 +12,10 @@ fi
 
 # На обновлениях действующий прокси и его сертификаты не перенастраиваются.
 update() {
+    if [ "$1" = edge ]; then
+        docker compose -f compose.yaml -f compose.edge.yaml up -d --build --wait site
+        return
+    fi
     docker compose up -d --build --wait site
     if [ "$1" = caddy ]; then
         docker compose --profile https up -d --wait caddy
@@ -54,10 +58,14 @@ if [ "$mode" = auto ]; then
     fi
 fi
 case "$mode" in
+    edge) [ -n "${2:-}" ] || fail "Укажите контейнер: sh deploy.sh edge ИМЯ" ;;
     caddy|nginx|external) ;;
-    *) fail "Режимы: auto, caddy, nginx, external" ;;
+    *) fail "Режимы: auto, caddy, nginx, edge, external" ;;
 esac
 update "$mode"
+if [ "$mode" = edge ]; then
+    sh deploy/edge.sh "$2"
+fi
 
 if [ "$mode" = nginx ]; then
     port=$(docker compose port site 8080 | sed 's/.*://')
