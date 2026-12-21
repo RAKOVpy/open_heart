@@ -3,6 +3,7 @@ import hashlib
 import io
 import json
 import logging
+import secrets
 import time
 from contextlib import closing
 from datetime import datetime
@@ -12,6 +13,7 @@ from zipfile import ZipFile
 import openpyxl
 import requests
 import xlsxwriter
+from defusedxml.ElementTree import iterparse
 
 PLANS = {"basic": "Только конференция", "lunch": "Конференция и обед",
          "full": "Конференция, обед и ужин"}
@@ -36,7 +38,7 @@ def entry_values(item):
     ]
 
 
-def workbook(entries):
+def workbook(entries, password):
     output = io.BytesIO()
     with xlsxwriter.Workbook(output, {"in_memory": True, "strings_to_formulas": False,
                                       "strings_to_urls": False}) as book:
@@ -60,6 +62,8 @@ def workbook(entries):
                 sheet.write_string(row, col, values[col])
             sheet.write_row(row, 5, values[5:])
         sheet.autofilter(0, 0, max(1, len(entries)), len(TITLES) - 1)
+        # Запретить случайные правки. Чтение и фильтр существующих строк доступны.
+        sheet.protect(password, {"autofilter": True})
     return output.getvalue()
 
 
@@ -161,6 +165,22 @@ def matching_rows(data, entries):
         return count - 1  # Не учитывать заголовок.
 
 
+def has_protection(data):
+    # В режиме read_only openpyxl не читает настройки защиты листа.
+    with ZipFile(data) as archive:
+        sheets = [name for name in archive.namelist()
+                  if name.startswith("xl/worksheets/") and name.endswith(".xml")]
+        if len(sheets) != 1:
+            return False
+        with archive.open(sheets[0]) as xml:
+            for _, element in iterparse(xml):
+                if element.tag.endswith("}sheetProtection"):
+                    return (element.get("sheet") in ("1", "true")
+                            and bool(element.get("password") or element.get("hashValue")))
+                element.clear()
+    return False
+
+
 def confirm(database, last, digest):
     with database() as db:
         db.execute("UPDATE sync SET exported=?, checksum=?, pending=NULL", (last, digest))
@@ -172,7 +192,9 @@ def sync_sheet(database, token):
         state = db.execute("SELECT * FROM sync").fetchone()
         last = db.execute("SELECT coalesce(max(seq), 0) FROM entries").fetchone()[0]
     remote = checksum(token)
-    if remote and remote == state["checksum"] and last == state["exported"]:
+    # Старую выгрузку без защиты обновляем один раз даже без новых анкет.
+    password = state["sheet_password"]
+    if password and remote and remote == state["checksum"] and last == state["exported"]:
         return
     changed = remote and remote not in (state["checksum"], state["pending"])
     if changed and not state["checksum"]:
@@ -181,19 +203,22 @@ def sync_sheet(database, token):
     with database() as db:
         entries = db.execute("SELECT * FROM entries WHERE seq <= ? ORDER BY seq", (last,)).fetchall()
     if changed:
-        count = matching_rows(download_sheet(token, remote), entries)
+        data = download_sheet(token, remote)
+        count = matching_rows(data, entries)
         logging.info("Сверены строки таблицы с базой: %d из %d.", count, len(entries))
-        if count == len(entries):
+        if password and count == len(entries) and has_protection(data):
             confirm(database, last, remote)
             return
-    content = workbook(entries)
+    password = password or secrets.token_urlsafe(10)
+    content = workbook(entries, password)
     # Диск возвращает md5 как метаданные файла. Помним и незавершённую отправку.
     digest = hashlib.md5(content, usedforsecurity=False).hexdigest()
     url = transfer_url(token, "/upload", "PUT", overwrite="true" if remote else "false")
     if remote and checksum(token) != remote:
         raise RuntimeError("Версия изменилась перед загрузкой")
     with database() as db:
-        db.execute("UPDATE sync SET checksum=?, pending=?, exported=-1", (remote, digest))
+        db.execute("UPDATE sync SET checksum=?, pending=?, exported=-1, sheet_password=?",
+                   (remote, digest, password))
     response = requests.put(url, data=content, timeout=(5, 45),
                             allow_redirects=False, headers={"Content-Type": "application/octet-stream"})
     response.raise_for_status()

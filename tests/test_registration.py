@@ -38,6 +38,62 @@ class RegistrationTests(unittest.TestCase):
         with server.database() as db:
             return db.execute("SELECT * FROM entries ORDER BY seq").fetchall()
 
+    def check_protection(self, data):
+        book = openpyxl.load_workbook(io.BytesIO(data))
+        self.addCleanup(book.close)
+        sheet = book.active
+        self.assertTrue(sheet.protection.sheet)
+        self.assertTrue(sheet.protection.password)
+        self.assertTrue(sheet["C2"].protection.locked)
+        self.assertTrue(sheet.protection.insertRows)
+        self.assertTrue(sheet.protection.deleteRows)
+        self.assertFalse(sheet.protection.autoFilter)
+        self.assertTrue(sheet.auto_filter.ref)
+        return sheet.protection.password
+
+    @patch("export.time.sleep")
+    @patch("export.transfer_url", return_value="https://up.dst.yandex.net/path")
+    @patch("export.requests.put")
+    @patch("export.checksum")
+    def test_existing_database_upgrades_without_new_registration(self, checksum, put, url, sleep):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.enterContext(patch.object(server, "DATABASE", Path(folder.name) / "old.sqlite"))
+        with server.database() as db:
+            db.executescript("""
+                CREATE TABLE sync (singleton INTEGER PRIMARY KEY, exported INTEGER,
+                                   checksum TEXT, pending TEXT);
+                INSERT INTO sync VALUES (1, 1, 'previous', NULL);
+            """)
+        server.initialize()
+        self.assertEqual(self.post(form()), 201)
+        before = self.rows()[0]["answers"]
+        remote = "previous"
+
+        def upload(url, data, **kwargs):
+            nonlocal remote
+            remote = export.hashlib.md5(data, usedforsecurity=False).hexdigest()
+            return Mock(status_code=201)
+
+        checksum.side_effect = lambda token: remote
+        put.side_effect = upload
+        export.sync_sheet(server.database, "dummy")
+        put.assert_called_once()
+        signature = self.check_protection(put.call_args.kwargs["data"])
+        self.assertEqual(self.rows()[0]["answers"], before)
+        with server.database() as db:
+            password = db.execute("SELECT sheet_password FROM sync").fetchone()[0]
+            self.assertTrue(password)
+        server.initialize()
+        export.sync_sheet(server.database, "dummy")
+        put.assert_called_once()
+        self.assertEqual(self.post(form()), 201)
+        export.sync_sheet(server.database, "dummy")
+        self.assertEqual(put.call_count, 2)
+        self.assertEqual(self.check_protection(put.call_args.kwargs["data"]), signature)
+        with server.database() as db:
+            self.assertEqual(db.execute("SELECT sheet_password FROM sync").fetchone()[0], password)
+
     def test_validation(self):
         for changes in ({"plan": "bad"}, {"days": []}, {"city": " "}, {"fullName": None},
                         {"church": "bad\nvalue"}, {"stay": None}, {"consent": False},
@@ -75,7 +131,7 @@ class RegistrationTests(unittest.TestCase):
                       form(plan="full", children="yes", ages=[3, 5], childMeals="yes",
                            stay="yes", church="=1+2")):
             self.assertEqual(self.post(value), 201)
-        book = openpyxl.load_workbook(io.BytesIO(export.workbook(self.rows())))
+        book = openpyxl.load_workbook(io.BytesIO(export.workbook(self.rows(), "test")))
         sheet = book.active
         self.assertEqual(sheet.max_row, 5)
         self.assertEqual(sheet["E5"].data_type, "s")
@@ -90,7 +146,7 @@ class RegistrationTests(unittest.TestCase):
     def test_external_changes_are_protected(self):
         self.assertEqual(self.post(form()), 201)
         rows = self.rows()
-        original = export.workbook(rows)
+        original = export.workbook(rows, "test")
         for change in ("header", "cell", "formula", "extra", "sheet", "comment"):
             with self.subTest(change=change):
                 book = openpyxl.load_workbook(io.BytesIO(original))
@@ -232,7 +288,18 @@ class RegistrationTests(unittest.TestCase):
         save(edited.getvalue())
         export.sync_sheet(server.database, "dummy")
         self.assertEqual(put.call_count, 5)
+        self.check_protection(remote["data"])
         self.assertEqual(export.matching_rows(io.BytesIO(remote["data"]), self.rows()), 3)
+        # Редактор пересохранил актуальные данные, сняв защиту.
+        unlocked = openpyxl.load_workbook(io.BytesIO(remote["data"]))
+        unlocked.active.protection.disable()
+        unprotected = io.BytesIO()
+        unlocked.save(unprotected)
+        unlocked.close()
+        save(unprotected.getvalue())
+        export.sync_sheet(server.database, "dummy")
+        self.assertEqual(put.call_count, 6)
+        self.check_protection(remote["data"])
         book.active["C2"] = "Изменено вручную"
         changed = io.BytesIO()
         book.save(changed)
@@ -240,4 +307,4 @@ class RegistrationTests(unittest.TestCase):
         save(changed.getvalue())
         with self.assertLogs(level="WARNING"), self.assertRaises(export.TableChanged):
             export.sync_sheet(server.database, "dummy")
-        self.assertEqual(put.call_count, 5)
+        self.assertEqual(put.call_count, 6)

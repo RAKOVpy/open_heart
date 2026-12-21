@@ -49,10 +49,13 @@ def initialize():
             CREATE TABLE IF NOT EXISTS sync (
                 singleton INTEGER PRIMARY KEY CHECK (singleton=1),
                 exported INTEGER NOT NULL DEFAULT -1,
-                checksum TEXT, pending TEXT
+                checksum TEXT, pending TEXT, sheet_password TEXT
             );
             INSERT OR IGNORE INTO sync(singleton) VALUES(1);
         """)
+        # У уже работающей базы сохранить все заявки и историю синхронизации.
+        if "sheet_password" not in {row["name"] for row in db.execute("PRAGMA table_info(sync)")}:
+            db.execute("ALTER TABLE sync ADD COLUMN sheet_password TEXT")
 
 
 def validate(data):
