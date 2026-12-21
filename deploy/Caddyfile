@@ -1,0 +1,4 @@
+openheartekb.ru {
+	encode zstd gzip
+	reverse_proxy site:8080
+}

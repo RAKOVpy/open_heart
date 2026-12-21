@@ -1,4 +1,18 @@
 services:
+  caddy:
+    image: caddy:2-alpine
+    profiles: [https]
+    restart: unless-stopped
+    depends_on:
+      site:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy:/etc/caddy:ro
+      - caddy_data:/data
+      - caddy_config:/config
   site:
     build: .
     restart: unless-stopped
@@ -16,8 +30,10 @@ services:
       - no-new-privileges:true
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/status', timeout=3)"]
-      interval: 30s
+      interval: 10s
       timeout: 5s
       retries: 3
 volumes:
   registrations:
+  caddy_data:
+  caddy_config:
