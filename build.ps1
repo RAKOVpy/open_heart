@@ -8,7 +8,8 @@ try {
     $calendar = 'open-heart-2027.ics'
     $files = @('index.html', 'style.css', 'main.js', $calendar, 'assets',
                'compose.yaml', 'Dockerfile', '.dockerignore', '.env.example',
-               'server.py', 'export.py', 'requirements.txt', 'README.md')
+               'server.py', 'export.py', 'requirements.txt', 'README.md',
+               'deploy.sh', 'deploy')
     Compress-Archive -LiteralPath $files -DestinationPath $archive -Force
 
     # Одна автономная копия для просмотра и пересылки.
