@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Открытое сердце · 26–27 февраля 2027 · Региональная конференция</title>
-  <meta name="description" content="Региональная конференция по христианскому душепопечению «Открытое сердце» 26–27 февраля 2027 года. Программа двух дней, темы семинаров и условия участия.">
+  <meta name="description" content="Региональная конференция по христианскому душепопечению «Открытое сердце» 26–27 февраля 2027 года в Екатеринбурге, ул. Электриков, 13. Программа двух дней, темы семинаров и условия участия.">
   <meta name="theme-color" content="#fffaf3">
   <meta property="og:locale" content="ru_RU">
   <meta property="og:type" content="website">
@@ -70,6 +70,7 @@
           <p class="hero-date">
             <svg class="icon" aria-hidden="true"><use href="#date"/></svg>
             <span><time datetime="2027-02-26">26</time>–<time datetime="2027-02-27">27 февраля 2027</time></span>
+            <a class="hero-city" href="#participation"><svg class="icon" aria-hidden="true"><use href="#pin"/></svg>Екатеринбург</a>
           </p>
           <h1 id="name">Открытое <em>сердце<svg class="flourish" viewBox="0 0 184 78" fill="none" aria-hidden="true">
             <path pathLength="1" d="M2 62C47 60 81 30 104 33C127 36 122 67 114 66C101 64 79 15 94 12C105 9 115 31 116 38C125 18 146 -3 156 5C170 18 136 51 115 65C134 55 154 44 181 43" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
@@ -167,36 +168,46 @@
       <div>
         <h2 id="participation-title">Участие</h2>
         <p class="detail"><svg class="icon" aria-hidden="true"><use href="#date"/></svg>26–27 февраля 2027 года</p>
-        <p class="detail"><svg class="icon" aria-hidden="true"><use href="#pin"/></svg>Место проведения сообщим позже</p>
+        <p class="detail"><svg class="icon" aria-hidden="true"><use href="#pin"/></svg><a class="address" href="https://yandex.ru/maps/?text=Екатеринбург%2C%20улица%20Электриков%2C%2013" target="_blank" rel="noopener noreferrer">Екатеринбург, ул.&nbsp;Электриков,&nbsp;13 <svg class="icon" aria-hidden="true"><use href="#diagonal"/></svg></a></p>
       </div>
       <div class="options">
         <h3>Варианты участия</h3>
         <ul>
           <li>
-            <svg class="icon" viewBox="0 0 32 32" aria-hidden="true">
+            <a href="#registration" data-registration="basic">
+              <svg class="icon" viewBox="0 0 32 32" aria-hidden="true">
               <path d="M5 8h22v5a3 3 0 0 0 0 6v5H5v-5a3 3 0 0 0 0-6V8Z"/>
               <path d="M21 8v3m0 4v2m0 4v3M10 14h6m-6 4h3"/>
             </svg>
-            Только конференция
+              <span>Только конференция</span>
+              <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg>
+            </a>
           </li>
           <li>
-            <svg class="icon" viewBox="0 0 32 32" aria-hidden="true">
+            <a href="#registration" data-registration="lunch">
+              <svg class="icon" viewBox="0 0 32 32" aria-hidden="true">
               <path d="M3 15h26c-.7 6.7-5.7 11-13 11S3.7 21.7 3 15ZM10 27h12M15 11c-2-3 3-4 1-7m5 7c-2-2 2-3 1-5M9 11c-2-2 2-3 1-5"/>
             </svg>
-            Конференция и обед
+              <span>Конференция и обед</span>
+              <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg>
+            </a>
           </li>
           <li>
-            <svg class="icon" viewBox="0 0 32 32" aria-hidden="true">
+            <a href="#registration" data-registration="full">
+              <svg class="icon" viewBox="0 0 32 32" aria-hidden="true">
               <path d="M4 21a12 12 0 1 1 24 0H4Zm-2 4h28M16 9V6m-2 0h4M9 17c.8-2 2.1-3.1 4-3.7"/>
             </svg>
-            Конференция, обед и ужин
+              <span>Конференция, обед и ужин</span>
+              <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg>
+            </a>
           </li>
         </ul>
         <p class="note">Стоимость каждого варианта уточняется.</p>
       </div>
       <div id="registration" class="registration">
-        <p>Регистрация пока не&nbsp;открыта.</p>
-        <a class="button" href="https://vk.ru/openheartcenter" target="_blank" rel="noopener noreferrer">
+        <a class="button" data-registration href="#registration">Заполнить анкету <svg class="icon" aria-hidden="true"><use href="#diagonal"/></svg></a>
+        <noscript>Чтобы заполнить анкету, включите JavaScript или свяжитесь с организаторами.</noscript>
+        <a class="text-link" href="https://vk.ru/openheartcenter" target="_blank" rel="noopener noreferrer">
           <svg class="icon" aria-hidden="true"><use href="#vk"/></svg> Группа ВКонтакте
         </a>
       </div>
@@ -218,16 +229,81 @@
     </div>
   </footer>
 
-  <dialog id="registration-dialog" aria-labelledby="dialog-title" aria-describedby="registration-status">
+  <dialog id="registration-dialog" aria-labelledby="dialog-title">
     <div class="dialog-body">
-      <button class="close" type="button" aria-label="Закрыть" autofocus><svg class="icon" aria-hidden="true"><use href="#close"/></svg></button>
-      <img src="assets/brand/logo-mark-transparent.png" width="56" height="58" alt="">
-      <h2 id="dialog-title">Регистрация</h2>
-      <p id="registration-status">Приём заявок на&nbsp;конференцию <span class="dates">26–27&nbsp;февраля</span> ещё не&nbsp;начался. Пока вы&nbsp;можете посмотреть условия участия и&nbsp;следить за&nbsp;новостями центра во&nbsp;ВКонтакте.</p>
-      <a class="button" href="https://vk.ru/openheartcenter" target="_blank" rel="noopener noreferrer">
-        <svg class="icon" aria-hidden="true"><use href="#vk"/></svg> Группа ВКонтакте
-      </a>
-      <a class="text-link" href="#participation">Условия участия <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+      <div class="form-heading">
+        <h2 id="dialog-title" tabindex="-1" autofocus>Регистрация</h2>
+        <button class="close" type="button" aria-label="Закрыть"><svg class="icon" aria-hidden="true"><use href="#close"/></svg></button>
+      </div>
+      <form id="signup" method="post" action="./api/register">
+        <p id="preview" hidden>Предпросмотр анкеты. Данные не отправляются.</p>
+        <label>Вариант участия
+          <select name="plan" required>
+            <option value="basic">Только конференция</option>
+            <option value="lunch">Конференция и обед</option>
+            <option value="full">Конференция, обед и ужин</option>
+          </select>
+        </label>
+        <label>Фамилия, имя и отчество
+          <input name="fullName" autocomplete="name" maxlength="160" required>
+        </label>
+        <div class="field-pair">
+          <label>Город<input name="city" autocomplete="address-level2" maxlength="100" required></label>
+          <label>Церковь <span class="optional">(необязательно)</span><input name="church" maxlength="160"></label>
+        </div>
+        <fieldset>
+          <legend>Дни участия</legend>
+          <div class="choices days">
+            <label><input type="radio" name="days" value="both" required><span>Оба дня</span></label>
+            <label><input type="radio" name="days" value="friday"><span>26 февраля</span></label>
+            <label><input type="radio" name="days" value="saturday"><span>27 февраля</span></label>
+          </div>
+        </fieldset>
+        <p class="form-hint" id="meal-note" hidden>Обед и ужин пройдут в субботу, 27 февраля.</p>
+        <fieldset>
+          <legend>Проживание</legend>
+          <div class="choices">
+            <label><input type="radio" name="stay" value="yes" required><span>С проживанием</span></label>
+            <label><input type="radio" name="stay" value="no"><span>Без проживания</span></label>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Дети</legend>
+          <div class="choices">
+            <label><input type="radio" name="children" value="yes" required><span>С детьми</span></label>
+            <label><input type="radio" name="children" value="no"><span>Без детей</span></label>
+          </div>
+        </fieldset>
+        <fieldset id="child-details" hidden disabled>
+          <label>Количество детей
+            <input name="count" type="number" step="1" inputmode="numeric" min="1" max="50" value="1" required>
+          </label>
+          <p class="form-hint">Укажите возраст в полных годах. Если ребёнку меньше года, укажите 0.</p>
+          <div id="ages"></div>
+          <fieldset id="child-food" hidden disabled>
+            <legend>Питание детей</legend>
+            <div class="choices">
+              <label><input type="radio" name="childMeals" value="yes" required><span>С питанием</span></label>
+              <label><input type="radio" name="childMeals" value="no"><span>Без питания</span></label>
+            </div>
+          </fieldset>
+        </fieldset>
+        <div class="permission">
+          <label><input type="checkbox" name="consent" required><span>Соглашаюсь на обработку указанных данных для организации конференции.</span></label>
+          <details>
+            <summary>Как используются данные</summary>
+            <p>Центр «Открытое сердце» использует анкету для учёта участников, организации питания и проживания. Заявки сохраняются на сервере и в таблице организаторов на Яндекс Диске. Указывать церковь необязательно. Указывайте сведения о детях, только если вы вправе это делать. По вопросам исправления или удаления данных пишите на <a href="mailto:info@openheart.center">info@openheart.center</a>.</p>
+          </details>
+        </div>
+        <p id="feedback" role="status" hidden></p>
+        <button type="submit" class="button" disabled>Отправить заявку</button>
+      </form>
+      <div id="confirmation" hidden>
+        <img src="assets/brand/logo-mark-transparent.png" width="56" height="58" alt="">
+        <h3 tabindex="-1">Заявка принята</h3>
+        <p>Ждём вас в Екатеринбурге по адресу ул.&nbsp;Электриков,&nbsp;13.</p>
+        <button type="button" class="button">Готово</button>
+      </div>
     </div>
   </dialog>
 </body>

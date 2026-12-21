@@ -1,0 +1,10 @@
+*
+!assets/
+!assets/**
+!requirements.txt
+!index.html
+!style.css
+!main.js
+!open-heart-2027.ics
+!server.py
+!export.py

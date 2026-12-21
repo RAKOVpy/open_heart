@@ -4,15 +4,16 @@ PRODID:-//Open Heart//Conference 2027//RU
 CALSCALE:GREGORIAN
 BEGIN:VEVENT
 UID:open-heart-2027-02-26@openheart-center.ru
-DTSTAMP:20261218T090000Z
+DTSTAMP:20261221T060000Z
+SEQUENCE:1
 DTSTART;VALUE=DATE:20270226
 DTEND;VALUE=DATE:20270228
 SUMMARY:Конференция «Открытое сердце»
+LOCATION:Екатеринбург\, ул. Электриков\, 13
 DESCRIPTION:Региональная конференция по хрис
- тианскому душепопечению.\n26 февраля с 18:00
-  до 19:00 — регистрация участников.\n27 февр
- аля в 09:30 — начало второго дня.\nНовости и
-  место проведения: https://vk.ru/openheartcenter
+ тианскому душепопечению.\n26 февраля в 18:00
+  — регистрация участников.\n27 февраля в 09
+ :30 — начало второго дня.
 URL:https://vk.ru/openheartcenter
 END:VEVENT
 END:VCALENDAR
