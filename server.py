@@ -6,7 +6,7 @@ import re
 import sqlite3
 import threading
 import time
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -34,6 +34,15 @@ def database():
             yield connection
     finally:
         connection.close()
+
+
+@contextmanager
+def export_lock():
+    # Общая блокировка для фоновой выгрузки и reset.py в разных процессах.
+    # Отдельный файл не мешает приёму заявок во время запросов к Диску.
+    with closing(sqlite3.connect(DATABASE.with_name("export-lock.sqlite3"), timeout=90)) as lock:
+        lock.execute("BEGIN IMMEDIATE")
+        yield
 
 
 def initialize():
@@ -154,7 +163,8 @@ def worker():
     while True:
         CHANGED.clear()
         try:
-            sync_sheet(database, TOKEN)
+            with export_lock():
+                sync_sheet(database, TOKEN)
             if first_sync or retries:
                 logging.info("Таблица на Диске доступна.")
                 READY.set()
