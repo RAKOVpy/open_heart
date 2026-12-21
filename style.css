@@ -520,8 +520,8 @@ dialog::backdrop { background: #25150970; backdrop-filter: blur(5px); }
 #signup fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 #signup legend { padding: 0; margin-bottom: 7px; }
 #signup label { display: block; min-width: 0; }
-#signup input, #signup select { font: inherit; font-size: 16px; font-weight: 500; accent-color: var(--rust); scroll-margin-top: 98px; }
-#signup input:not([type="radio"],[type="checkbox"]), #signup select {
+#signup input { font: inherit; font-size: 16px; font-weight: 500; accent-color: var(--rust); scroll-margin-top: 105px; }
+#signup input:not([type="radio"],[type="checkbox"]) {
   display: block;
   background: white;
   padding: 10px 12px;
@@ -533,7 +533,7 @@ dialog::backdrop { background: #25150970; backdrop-filter: blur(5px); }
   margin-top: 7px;
   color: var(--ink);
 }
-#signup select { cursor: pointer; }
+#signup input:not([type="radio"],[type="checkbox"]):focus { outline: 2px solid var(--rust); outline-offset: -2px; }
 .optional, #signup .form-hint { color: #705d50; font-size: 13px; font-weight: 500; }
 .field-pair, .choices, #ages { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .choices.days, #ages { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -556,6 +556,32 @@ dialog::backdrop { background: #25150970; backdrop-filter: blur(5px); }
 }
 .choices input:checked + span { color: #a33410; background: #ffe8d6; border-color: var(--orange); font-weight: 800; }
 .choices input:focus-visible + span { outline: 2px solid var(--rust); outline-offset: 2px; }
+.name-fields { display: grid; gap: 15px; }
+.choices.plans { grid-template-columns: 1fr; gap: 7px; }
+.plans span {
+  justify-content: flex-start;
+  text-align: left;
+  padding: 8px 12px;
+  gap: 10px;
+  min-height: 46px;
+}
+.plans .icon { width: 25px; height: 25px; color: var(--rust); }
+.plans span::after {
+  content: "";
+  width: 17px;
+  height: 17px;
+  flex: none;
+  margin-left: auto;
+  border: 1px solid #ac9686;
+  border-radius: 50%;
+}
+.plans input:checked + span::after { border: 5px solid var(--rust); background: white; }
+@media (min-width: 551px) {
+  .name-fields, .choices.plans { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .name-fields { align-items: end; }
+  .plans span { flex-direction: column; gap: 4px; padding-inline: 18px; text-align: center; text-wrap: balance; }
+  .plans span::after { position: absolute; top: 10px; right: 10px; }
+}
 #child-details { border-radius: 14px; background: var(--cream); }
 #signup #child-details { padding: 16px; }
 #signup .permission { font-size: 13px; font-weight: 500; color: var(--body); }
@@ -769,7 +795,7 @@ dialog::backdrop { background: #25150970; backdrop-filter: blur(5px); }
   .dialog-body .button { padding-inline: 18px; }
   .choices span { font-size: 12px; }
   .dialog-body { padding-inline: 12px; }
-  #signup select { font-size: 15px; }
+  .plans span { gap: 6px; padding-inline: 8px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
   <title>Открытое сердце · 26–27 февраля 2027 · Региональная конференция</title>
   <meta name="description" content="Региональная конференция по христианскому душепопечению «Открытое сердце» 26–27 февраля 2027 года в Екатеринбурге, ул. Электриков, 13. Программа двух дней, темы семинаров и условия участия.">
   <meta name="theme-color" content="#fffaf3">
@@ -19,6 +19,16 @@
 <body id="top">
   <a class="skip" href="#main">К содержанию</a>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="ticket" viewBox="0 0 32 32">
+      <path d="M5 8h22v5a3 3 0 0 0 0 6v5H5v-5a3 3 0 0 0 0-6V8Z"/>
+      <path d="M21 8v3m0 4v2m0 4v3M10 14h6m-6 4h3"/>
+    </symbol>
+    <symbol id="bowl" viewBox="0 0 32 32">
+      <path d="M3 15h26c-.7 6.7-5.7 11-13 11S3.7 21.7 3 15ZM10 27h12M15 11c-2-3 3-4 1-7m5 7c-2-2 2-3 1-5M9 11c-2-2 2-3 1-5"/>
+    </symbol>
+    <symbol id="dinner" viewBox="0 0 32 32">
+      <path d="M4 21a12 12 0 1 1 24 0H4Zm-2 4h28M16 9V6m-2 0h4M9 17c.8-2 2.1-3.1 4-3.7"/>
+    </symbol>
     <symbol id="arrow" viewBox="0 0 24 24">
       <path d="M3 12h17m-7-7 7 7-7 7"/>
     </symbol>
@@ -175,28 +185,21 @@
         <ul>
           <li>
             <a href="#registration" data-registration="basic">
-              <svg class="icon" viewBox="0 0 32 32" aria-hidden="true">
-              <path d="M5 8h22v5a3 3 0 0 0 0 6v5H5v-5a3 3 0 0 0 0-6V8Z"/>
-              <path d="M21 8v3m0 4v2m0 4v3M10 14h6m-6 4h3"/>
-            </svg>
+              <svg class="icon" aria-hidden="true"><use href="#ticket"/></svg>
               <span>Только конференция</span>
               <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg>
             </a>
           </li>
           <li>
             <a href="#registration" data-registration="lunch">
-              <svg class="icon" viewBox="0 0 32 32" aria-hidden="true">
-              <path d="M3 15h26c-.7 6.7-5.7 11-13 11S3.7 21.7 3 15ZM10 27h12M15 11c-2-3 3-4 1-7m5 7c-2-2 2-3 1-5M9 11c-2-2 2-3 1-5"/>
-            </svg>
+              <svg class="icon" aria-hidden="true"><use href="#bowl"/></svg>
               <span>Конференция и обед</span>
               <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg>
             </a>
           </li>
           <li>
             <a href="#registration" data-registration="full">
-              <svg class="icon" viewBox="0 0 32 32" aria-hidden="true">
-              <path d="M4 21a12 12 0 1 1 24 0H4Zm-2 4h28M16 9V6m-2 0h4M9 17c.8-2 2.1-3.1 4-3.7"/>
-            </svg>
+              <svg class="icon" aria-hidden="true"><use href="#dinner"/></svg>
               <span>Конференция, обед и ужин</span>
               <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg>
             </a>
@@ -237,16 +240,34 @@
       </div>
       <form id="signup" method="post" action="./api/register">
         <p id="preview" hidden>Предпросмотр анкеты. Данные не отправляются.</p>
-        <label>Вариант участия
-          <select name="plan" required>
-            <option value="basic">Только конференция</option>
-            <option value="lunch">Конференция и обед</option>
-            <option value="full">Конференция, обед и ужин</option>
-          </select>
-        </label>
-        <label>Фамилия, имя и отчество
-          <input name="fullName" autocomplete="name" maxlength="160" required>
-        </label>
+        <fieldset>
+          <legend>Вариант участия</legend>
+          <div class="choices plans">
+            <label>
+              <input type="radio" name="plan" value="basic" required checked>
+              <span><svg class="icon" aria-hidden="true"><use href="#ticket"/></svg>Только конференция</span>
+            </label>
+            <label>
+              <input type="radio" name="plan" value="lunch">
+              <span><svg class="icon" aria-hidden="true"><use href="#bowl"/></svg>Конференция и обед</span>
+            </label>
+            <label>
+              <input type="radio" name="plan" value="full">
+              <span><svg class="icon" aria-hidden="true"><use href="#dinner"/></svg>Конференция, обед и ужин</span>
+            </label>
+          </div>
+        </fieldset>
+        <div class="name-fields">
+          <label>Фамилия
+            <input name="familyName" autocomplete="family-name" autocapitalize="words" enterkeyhint="next" maxlength="160" required>
+          </label>
+          <label>Имя
+            <input name="givenName" autocomplete="given-name" autocapitalize="words" enterkeyhint="next" maxlength="160" required>
+          </label>
+          <label>Отчество <span class="optional">(если есть)</span>
+            <input name="middleName" autocomplete="additional-name" autocapitalize="words" enterkeyhint="next" maxlength="160">
+          </label>
+        </div>
         <div class="field-pair">
           <label>Город<input name="city" autocomplete="address-level2" maxlength="100" required></label>
           <label>Церковь <span class="optional">(необязательно)</span><input name="church" maxlength="160"></label>
