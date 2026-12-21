@@ -77,6 +77,7 @@ nextDay.hidden = false;
 const dialog = document.querySelector('#registration-dialog');
 const form = document.querySelector('#signup');
 const fields = form.elements;
+const nameFields = [fields.familyName, fields.givenName, fields.middleName];
 const submit = form.querySelector('[type="submit"]');
 const feedback = document.querySelector('#feedback');
 const confirmation = document.querySelector('#confirmation');
@@ -178,6 +179,7 @@ dialog.addEventListener('click', event => {
 });
 form.addEventListener('input', event => {
   event.target.setCustomValidity('');
+  if (nameFields.includes(event.target)) fields.familyName.setCustomValidity('');
   if (['plan', 'days', 'children', 'count'].includes(event.target.name)) updateChildren();
   if (mode !== 'offline') showFeedback();
 });
@@ -185,12 +187,18 @@ form.addEventListener('input', event => {
 form.addEventListener('submit', async event => {
   event.preventDefault();
   if (submit.disabled) return;
-  for (const input of [fields.fullName, fields.city]) {
+  for (const input of [fields.familyName, fields.givenName, fields.city]) {
     if (!input.value.trim()) {
       input.setCustomValidity('Заполните это поле.');
       input.reportValidity();
       return;
     }
+  }
+  const fullName = nameFields.map(input => input.value.trim()).filter(Boolean).join(' ');
+  if (fullName.length > 160) {
+    fields.familyName.setCustomValidity('Фамилия, имя и отчество вместе должны занимать не больше 160 символов.');
+    fields.familyName.reportValidity();
+    return;
   }
   if (mode === 'preview') {
     showFeedback('Анкета заполнена. В режиме просмотра заявка не отправляется.');
@@ -198,7 +206,7 @@ form.addEventListener('submit', async event => {
   }
   const data = new FormData(form);
   const payload = JSON.stringify({
-    plan: fields.plan.value, fullName: fields.fullName.value.trim(),
+    plan: fields.plan.value, fullName,
     city: fields.city.value.trim(), church: fields.church.value.trim(),
     days: fields.days.value, stay: fields.stay.value, children: fields.children.value,
     ages: data.getAll('age').map(Number), childMeals: data.get('childMeals'),

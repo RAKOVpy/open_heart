@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
   <title>Открытое сердце · 26–27 февраля 2027 · Региональная конференция</title>
   <meta name="description" content="Региональная конференция по христианскому душепопечению «Открытое сердце» 26–27 февраля 2027 года в Екатеринбурге, ул. Электриков, 13. Программа двух дней, темы семинаров и условия участия.">
   <meta name="theme-color" content="#fffaf3">
@@ -534,8 +534,8 @@ dialog::backdrop { background: #25150970; backdrop-filter: blur(5px); }
 #signup fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 #signup legend { padding: 0; margin-bottom: 7px; }
 #signup label { display: block; min-width: 0; }
-#signup input, #signup select { font: inherit; font-size: 16px; font-weight: 500; accent-color: var(--rust); scroll-margin-top: 98px; }
-#signup input:not([type="radio"],[type="checkbox"]), #signup select {
+#signup input { font: inherit; font-size: 16px; font-weight: 500; accent-color: var(--rust); scroll-margin-top: 105px; }
+#signup input:not([type="radio"],[type="checkbox"]) {
   display: block;
   background: white;
   padding: 10px 12px;
@@ -547,7 +547,7 @@ dialog::backdrop { background: #25150970; backdrop-filter: blur(5px); }
   margin-top: 7px;
   color: var(--ink);
 }
-#signup select { cursor: pointer; }
+#signup input:not([type="radio"],[type="checkbox"]):focus { outline: 2px solid var(--rust); outline-offset: -2px; }
 .optional, #signup .form-hint { color: #705d50; font-size: 13px; font-weight: 500; }
 .field-pair, .choices, #ages { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .choices.days, #ages { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -570,6 +570,32 @@ dialog::backdrop { background: #25150970; backdrop-filter: blur(5px); }
 }
 .choices input:checked + span { color: #a33410; background: #ffe8d6; border-color: var(--orange); font-weight: 800; }
 .choices input:focus-visible + span { outline: 2px solid var(--rust); outline-offset: 2px; }
+.name-fields { display: grid; gap: 15px; }
+.choices.plans { grid-template-columns: 1fr; gap: 7px; }
+.plans span {
+  justify-content: flex-start;
+  text-align: left;
+  padding: 8px 12px;
+  gap: 10px;
+  min-height: 46px;
+}
+.plans .icon { width: 25px; height: 25px; color: var(--rust); }
+.plans span::after {
+  content: "";
+  width: 17px;
+  height: 17px;
+  flex: none;
+  margin-left: auto;
+  border: 1px solid #ac9686;
+  border-radius: 50%;
+}
+.plans input:checked + span::after { border: 5px solid var(--rust); background: white; }
+@media (min-width: 551px) {
+  .name-fields, .choices.plans { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .name-fields { align-items: end; }
+  .plans span { flex-direction: column; gap: 4px; padding-inline: 18px; text-align: center; text-wrap: balance; }
+  .plans span::after { position: absolute; top: 10px; right: 10px; }
+}
 #child-details { border-radius: 14px; background: var(--cream); }
 #signup #child-details { padding: 16px; }
 #signup .permission { font-size: 13px; font-weight: 500; color: var(--body); }
@@ -783,7 +809,7 @@ dialog::backdrop { background: #25150970; backdrop-filter: blur(5px); }
   .dialog-body .button { padding-inline: 18px; }
   .choices span { font-size: 12px; }
   .dialog-body { padding-inline: 12px; }
-  #signup select { font-size: 15px; }
+  .plans span { gap: 6px; padding-inline: 8px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -996,6 +1022,16 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 <body id="top">
   <a class="skip" href="#main">К содержанию</a>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="ticket" viewBox="0 0 32 32">
+      <path d="M5 8h22v5a3 3 0 0 0 0 6v5H5v-5a3 3 0 0 0 0-6V8Z"/>
+      <path d="M21 8v3m0 4v2m0 4v3M10 14h6m-6 4h3"/>
+    </symbol>
+    <symbol id="bowl" viewBox="0 0 32 32">
+      <path d="M3 15h26c-.7 6.7-5.7 11-13 11S3.7 21.7 3 15ZM10 27h12M15 11c-2-3 3-4 1-7m5 7c-2-2 2-3 1-5M9 11c-2-2 2-3 1-5"/>
+    </symbol>
+    <symbol id="dinner" viewBox="0 0 32 32">
+      <path d="M4 21a12 12 0 1 1 24 0H4Zm-2 4h28M16 9V6m-2 0h4M9 17c.8-2 2.1-3.1 4-3.7"/>
+    </symbol>
     <symbol id="arrow" viewBox="0 0 24 24">
       <path d="M3 12h17m-7-7 7 7-7 7"/>
     </symbol>
@@ -1152,28 +1188,21 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <ul>
           <li>
             <a href="#registration" data-registration="basic">
-              <svg class="icon" viewBox="0 0 32 32" aria-hidden="true">
-              <path d="M5 8h22v5a3 3 0 0 0 0 6v5H5v-5a3 3 0 0 0 0-6V8Z"/>
-              <path d="M21 8v3m0 4v2m0 4v3M10 14h6m-6 4h3"/>
-            </svg>
+              <svg class="icon" aria-hidden="true"><use href="#ticket"/></svg>
               <span>Только конференция</span>
               <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg>
             </a>
           </li>
           <li>
             <a href="#registration" data-registration="lunch">
-              <svg class="icon" viewBox="0 0 32 32" aria-hidden="true">
-              <path d="M3 15h26c-.7 6.7-5.7 11-13 11S3.7 21.7 3 15ZM10 27h12M15 11c-2-3 3-4 1-7m5 7c-2-2 2-3 1-5M9 11c-2-2 2-3 1-5"/>
-            </svg>
+              <svg class="icon" aria-hidden="true"><use href="#bowl"/></svg>
               <span>Конференция и обед</span>
               <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg>
             </a>
           </li>
           <li>
             <a href="#registration" data-registration="full">
-              <svg class="icon" viewBox="0 0 32 32" aria-hidden="true">
-              <path d="M4 21a12 12 0 1 1 24 0H4Zm-2 4h28M16 9V6m-2 0h4M9 17c.8-2 2.1-3.1 4-3.7"/>
-            </svg>
+              <svg class="icon" aria-hidden="true"><use href="#dinner"/></svg>
               <span>Конференция, обед и ужин</span>
               <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg>
             </a>
@@ -1214,16 +1243,34 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       </div>
       <form id="signup" method="post" action="./api/register">
         <p id="preview" hidden>Предпросмотр анкеты. Данные не отправляются.</p>
-        <label>Вариант участия
-          <select name="plan" required>
-            <option value="basic">Только конференция</option>
-            <option value="lunch">Конференция и обед</option>
-            <option value="full">Конференция, обед и ужин</option>
-          </select>
-        </label>
-        <label>Фамилия, имя и отчество
-          <input name="fullName" autocomplete="name" maxlength="160" required>
-        </label>
+        <fieldset>
+          <legend>Вариант участия</legend>
+          <div class="choices plans">
+            <label>
+              <input type="radio" name="plan" value="basic" required checked>
+              <span><svg class="icon" aria-hidden="true"><use href="#ticket"/></svg>Только конференция</span>
+            </label>
+            <label>
+              <input type="radio" name="plan" value="lunch">
+              <span><svg class="icon" aria-hidden="true"><use href="#bowl"/></svg>Конференция и обед</span>
+            </label>
+            <label>
+              <input type="radio" name="plan" value="full">
+              <span><svg class="icon" aria-hidden="true"><use href="#dinner"/></svg>Конференция, обед и ужин</span>
+            </label>
+          </div>
+        </fieldset>
+        <div class="name-fields">
+          <label>Фамилия
+            <input name="familyName" autocomplete="family-name" autocapitalize="words" enterkeyhint="next" maxlength="160" required>
+          </label>
+          <label>Имя
+            <input name="givenName" autocomplete="given-name" autocapitalize="words" enterkeyhint="next" maxlength="160" required>
+          </label>
+          <label>Отчество <span class="optional">(если есть)</span>
+            <input name="middleName" autocomplete="additional-name" autocapitalize="words" enterkeyhint="next" maxlength="160">
+          </label>
+        </div>
         <div class="field-pair">
           <label>Город<input name="city" autocomplete="address-level2" maxlength="100" required></label>
           <label>Церковь <span class="optional">(необязательно)</span><input name="church" maxlength="160"></label>
@@ -1362,6 +1409,7 @@ nextDay.hidden = false;
 const dialog = document.querySelector('#registration-dialog');
 const form = document.querySelector('#signup');
 const fields = form.elements;
+const nameFields = [fields.familyName, fields.givenName, fields.middleName];
 const submit = form.querySelector('[type="submit"]');
 const feedback = document.querySelector('#feedback');
 const confirmation = document.querySelector('#confirmation');
@@ -1463,6 +1511,7 @@ dialog.addEventListener('click', event => {
 });
 form.addEventListener('input', event => {
   event.target.setCustomValidity('');
+  if (nameFields.includes(event.target)) fields.familyName.setCustomValidity('');
   if (['plan', 'days', 'children', 'count'].includes(event.target.name)) updateChildren();
   if (mode !== 'offline') showFeedback();
 });
@@ -1470,12 +1519,18 @@ form.addEventListener('input', event => {
 form.addEventListener('submit', async event => {
   event.preventDefault();
   if (submit.disabled) return;
-  for (const input of [fields.fullName, fields.city]) {
+  for (const input of [fields.familyName, fields.givenName, fields.city]) {
     if (!input.value.trim()) {
       input.setCustomValidity('Заполните это поле.');
       input.reportValidity();
       return;
     }
+  }
+  const fullName = nameFields.map(input => input.value.trim()).filter(Boolean).join(' ');
+  if (fullName.length > 160) {
+    fields.familyName.setCustomValidity('Фамилия, имя и отчество вместе должны занимать не больше 160 символов.');
+    fields.familyName.reportValidity();
+    return;
   }
   if (mode === 'preview') {
     showFeedback('Анкета заполнена. В режиме просмотра заявка не отправляется.');
@@ -1483,7 +1538,7 @@ form.addEventListener('submit', async event => {
   }
   const data = new FormData(form);
   const payload = JSON.stringify({
-    plan: fields.plan.value, fullName: fields.fullName.value.trim(),
+    plan: fields.plan.value, fullName,
     city: fields.city.value.trim(), church: fields.church.value.trim(),
     days: fields.days.value, stay: fields.stay.value, children: fields.children.value,
     ages: data.getAll('age').map(Number), childMeals: data.get('childMeals'),
