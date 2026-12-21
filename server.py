@@ -13,7 +13,7 @@ from pathlib import Path
 from flask import Flask, abort, request, send_from_directory
 from waitress import serve
 
-from export import DAYS, PLANS, sync_sheet
+from export import DAYS, PLANS, TableChanged, sync_sheet
 
 ROOT = Path(__file__).parent.resolve()
 DATABASE = Path(os.getenv("DATA_DIR", ROOT / "data")) / "registrations.sqlite3"
@@ -141,14 +141,21 @@ def register():
 
 
 def worker():
+    # После первого подтверждённого экспорта перезапуск не должен закрывать
+    # анкету на время сбоя Диска. Без токена worker не запускается.
+    with database() as db:
+        if db.execute("SELECT checksum FROM sync").fetchone()[0]:
+            READY.set()
     retries = 0
+    first_sync = True
     while True:
         CHANGED.clear()
         try:
             sync_sheet(database, TOKEN)
-            if not READY.is_set():
+            if first_sync or retries:
                 logging.info("Таблица на Диске доступна.")
                 READY.set()
+                first_sync = False
             retries = 0
             CHANGED.wait(300)
             time.sleep(1)  # Объединить заявки, поступившие одновременно.
@@ -156,6 +163,9 @@ def worker():
             # Ответы API, адрес загрузки, токен и анкеты в журнал не выводятся.
             code = getattr(getattr(exc, "response", None), "status_code", None)
             delay = min(300, 10 * 2 ** min(retries, 5))
+            if isinstance(exc, TableChanged) and retries == 0:
+                logging.warning("Файл отличается от базы. Перезапись остановлена. "
+                                "Заявки сохранены в SQLite. Проверьте таблицу на Диске.")
             logging.warning("Экспорт отложен (%s, HTTP %s). Повтор через %s с.",
                             type(exc).__name__, code or "-", delay)
             retries += 1
