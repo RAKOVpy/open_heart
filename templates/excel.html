@@ -8,6 +8,7 @@
   <link rel="icon" href="/assets/brand/icon-192.png">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/assets/excel.css">
+  {% if summary %}<script src="/assets/excel.js" defer></script>{% endif %}
 </head>
 <body>
   <main class="export">
@@ -19,19 +20,49 @@
     <section aria-labelledby="title">
       <p class="hero-date">26–27 февраля 2027</p>
       <h1 id="title">Список <em>участников</em></h1>
-      <p class="intro">В файл войдут все заявки, полученные на&nbsp;сайте к&nbsp;моменту скачивания.</p>
+      {% if not summary %}
+      <p class="intro">Войдите, чтобы проверить новые заявки и&nbsp;скачать список в&nbsp;Excel.</p>
       <form method="post" action="/excel">
+        <input type="hidden" name="action" value="login">
         <label for="password">Пароль организатора</label>
         <input id="password" name="password" type="password" autocomplete="current-password"
                required maxlength="128" {% if error %}aria-invalid="true" aria-describedby="error" autofocus{% endif %}>
         {% if error %}<p id="error" role="alert">{{ error }}</p>{% endif %}
-        <button class="button" type="submit">
+        <button class="button" type="submit">Открыть сводку</button>
+      </form>
+      {% else %}
+      <dl class="summary" aria-live="polite" aria-atomic="true">
+        <div>
+          <dt>Всего заявок</dt>
+          <dd id="total">{{ summary.count }}</dd>
+        </div>
+        <div>
+          <dt>Последняя заявка</dt>
+          <dd><span id="latest">{{ summary.latest or 'Заявок пока нет' }}</span>
+            <small id="zone" {% if not summary.latest %}hidden{% endif %}>Время Екатеринбурга</small>
+          </dd>
+        </div>
+      </dl>
+      <p id="comparison" role="status" {% if not summary.comparison %}hidden{% endif %}>{{ summary.comparison or '' }}</p>
+      <p id="error" role="alert" hidden></p>
+      <form class="actions" method="post" action="/excel">
+        <button class="button" type="submit" name="action" value="download">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>
           </svg>
           Скачать Excel
         </button>
+        <div class="summary-links">
+          <a class="text-link" id="refresh" href="/excel">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M20 5v6h-6M20 11a8 8 0 1 0-2 6.5"/>
+            </svg>
+            <span role="status">Обновить</span>
+          </a>
+          <button type="submit" name="action" value="logout">Выйти</button>
+        </div>
       </form>
+      {% endif %}
     </section>
   </main>
 </body>
