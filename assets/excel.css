@@ -1,0 +1,64 @@
+.export {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  justify-items: start;
+  min-height: 100svh;
+  padding: clamp(24px, 5vh, 60px) var(--gutter);
+  overflow: hidden;
+}
+.export::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(90deg, var(--paper), #fffbf5eb 34%, transparent 65%);
+}
+.export .landscape { object-position: 70% center; }
+.export section {
+  align-self: center;
+  width: min(42vw, 430px);
+  padding-block: 48px;
+  animation: rise .5s var(--ease);
+}
+.export h1 {
+  font: 600 clamp(72px, 7.5vw, 112px)/.87 var(--serif);
+  letter-spacing: -.045em;
+  margin: 18px 0 26px -.035em;
+}
+.export h1 em { display: block; color: var(--rust); }
+.export .intro { font-size: 17px; line-height: 1.55; color: var(--body); text-wrap: pretty; }
+.export form { margin-top: 30px; }
+.export label { font-size: 15px; font-weight: 700; }
+.export input {
+  display: block;
+  width: 100%;
+  margin-top: 7px;
+  background: white;
+  height: 52px;
+  padding-inline: 16px;
+  border: 1px solid #c9b6a7;
+  border-radius: 12px;
+  font: 16px Manrope, sans-serif;
+}
+.export input:focus { outline: 2px solid var(--rust); outline-offset: -2px; }
+#error { margin-top: 8px; color: #9c2c0c; font-size: 14px; font-weight: 600; }
+.export .button { width: 100%; gap: 12px; margin-top: 20px; }
+@media (max-width: 760px) {
+  .export { padding: 22px max(22px, 6vw); grid-template-rows: auto auto; align-content: start; }
+  .export .landscape { top: 0; height: clamp(240px, 40svh, 380px); object-position: 85% center; }
+  .export::before {
+    height: clamp(240px, 40svh, 380px);
+    background: linear-gradient(0deg, var(--paper) 12%, transparent 46%),
+                linear-gradient(180deg, var(--paper), transparent 45%);
+  }
+  .export section {
+    justify-self: center;
+    width: min(100%, 430px);
+    padding-block: clamp(108px, 22svh, 210px) 25px;
+  }
+  .export h1 { font-size: clamp(53px, 15vw, 78px); margin-block: 12px 20px; }
+  .export .intro { font-size: 16px; }
+  .export form { margin-top: 22px; }
+}

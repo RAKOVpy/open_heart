@@ -62,8 +62,9 @@ def workbook(entries, password):
                 sheet.write_string(row, col, values[col])
             sheet.write_row(row, 5, values[5:])
         sheet.autofilter(0, 0, max(1, len(entries)), len(TITLES) - 1)
-        # Запретить случайные правки. Чтение и фильтр существующих строк доступны.
-        sheet.protect(password, {"autofilter": True})
+        # На Диске защищаем оригинал, локальную копию можно редактировать.
+        if password is not None:
+            sheet.protect(password, {"autofilter": True})
     return output.getvalue()
 
 

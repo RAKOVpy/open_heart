@@ -1,22 +1,27 @@
-"""Один процесс Waitress и один последовательный экспорт в Яндекс Диск."""
+"""Приём заявок, выгрузка Excel для организатора и синхронизация с Яндекс Диском."""
+import io
 import json
 import logging
 import os
 import re
+import secrets
 import sqlite3
+import tempfile
 import threading
 import time
 from contextlib import closing, contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from flask import Flask, abort, request, send_from_directory
+import click
+from flask import Flask, abort, render_template, request, send_file, send_from_directory
 from waitress import serve
 
-from export import DAYS, PLANS, TableChanged, sync_sheet
+from export import DAYS, PLANS, TableChanged, sync_sheet, workbook
 
 ROOT = Path(__file__).parent.resolve()
 DATABASE = Path(os.getenv("DATA_DIR", ROOT / "data")) / "registrations.sqlite3"
+EKB = timezone(timedelta(hours=5))
 TOKEN = os.getenv("YANDEX_DISK_TOKEN", "").strip()
 ENABLED = os.getenv("REGISTRATION_OPEN", "true").lower() == "true"
 READY = threading.Event()
@@ -67,6 +72,33 @@ def initialize():
             db.execute("ALTER TABLE sync ADD COLUMN sheet_password TEXT")
 
 
+def excel_key():
+    try:
+        key = DATABASE.with_name("excel.key").read_bytes()
+    except FileNotFoundError:
+        return None
+    return key if re.fullmatch(rb"[A-Za-z0-9_-]{32}", key) else None
+
+
+@app.cli.command("excel")
+@click.option("--rotate", is_flag=True, help="Сменить пароль для скачивания.")
+def excel_access(rotate):
+    """Включить скачивание Excel и показать пароль в терминале владельца."""
+    path = DATABASE.with_name("excel.key")
+    if not DATABASE.is_file():
+        raise click.ClickException("База сайта не найдена.")
+    if rotate or not path.exists():
+        # Файл с правами 0600 остаётся в томе, отдельно от резервных копий SQLite.
+        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
+            tmp.write(secrets.token_urlsafe(24).encode("ascii"))
+        os.replace(tmp.name, path)
+    key = excel_key()
+    if key is None:
+        raise click.ClickException("Файл пароля повреждён. Выполните sh excel.sh --rotate.")
+    click.echo("https://openheartekb.ru/excel")
+    click.echo("Пароль организатора: " + key.decode("ascii"))
+
+
 def validate(data):
     keys = {"id", "plan", "fullName", "city", "church", "days", "stay",
             "children", "ages", "childMeals", "consent"}
@@ -107,7 +139,11 @@ def headers(response):
         "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; "
         "object-src 'none'; form-action 'self'"
     )
-    response.headers["Cache-Control"] = "no-store" if request.path.startswith("/api/") else "no-cache"
+    if request.path == "/excel":
+        response.headers["Cache-Control"] = "private, no-store"
+        response.headers["X-Robots-Tag"] = "noindex, nofollow"
+    else:
+        response.headers["Cache-Control"] = "no-store" if request.path.startswith("/api/") else "no-cache"
     return response
 
 
@@ -124,6 +160,32 @@ def assets(filename):
     return send_from_directory(ROOT / "assets", filename)
 
 
+@app.route("/excel", methods=["GET", "POST"])
+def download_excel():
+    # На VPS HTTPS завершается на Caddy, приложение доступно через внутреннюю сеть.
+    if not request.is_secure and request.headers.get("X-Forwarded-Proto") != "https":
+        abort(403)
+    if request.method != "POST":
+        return render_template("excel.html")
+    if (request.mimetype != "application/x-www-form-urlencoded"
+            or request.headers.get("Sec-Fetch-Site") == "cross-site"):
+        abort(403)
+    key = excel_key()
+    supplied = request.form.get("password", "").strip().encode("utf-8")
+    if key is None or not secrets.compare_digest(key, supplied):
+        return render_template("excel.html", error="Проверьте пароль организатора и попробуйте ещё раз."), 403
+
+    with database() as db:
+        entries = db.execute("SELECT seq, created, answers FROM entries ORDER BY seq").fetchall()
+    stamp = datetime.now(EKB).strftime("%Y-%m-%d_%H-%M-%S")
+    return send_file(
+        io.BytesIO(workbook(entries, password=None)), as_attachment=True,
+        download_name=f"open-heart-2027_{stamp}.xlsx",
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        conditional=False, etag=False,
+    )
+
+
 @app.get("/api/status")
 def status():
     return {"open": ENABLED and READY.is_set()}
@@ -138,7 +200,7 @@ def register():
     data = validate(request.get_json(silent=True))
     key = data.pop("id")
     answers = json.dumps(data, sort_keys=True, ensure_ascii=False)
-    created = datetime.now(timezone(timedelta(hours=5))).isoformat(timespec="seconds")
+    created = datetime.now(EKB).isoformat(timespec="seconds")
     with database() as db:
         inserted = db.execute(
             "INSERT INTO entries(request_id,created,answers) VALUES(?,?,?) "

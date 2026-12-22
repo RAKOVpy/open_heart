@@ -315,6 +315,81 @@ class RegistrationTests(RegistrationCase):
         self.assertEqual(put.call_count, 6)
 
 
+class ExcelTests(RegistrationCase):
+    def key(self, *args):
+        result = server.app.test_cli_runner().invoke(args=["excel", *args])
+        self.assertEqual(result.exit_code, 0)
+        key = server.DATABASE.with_name("excel.key").read_text()
+        self.assertIn(key, result.output)
+        return key
+
+    def download(self, password, **kwargs):
+        return self.client.post("/excel", base_url="https://localhost",
+                                data={"password": password}, **kwargs)
+
+    def test_private_export(self):
+        self.assertEqual(self.post(form()), 201)
+        with patch("server.workbook") as build:
+            for value in ("", "любой пароль", "A" * 32):
+                self.assertEqual(self.download(value).status_code, 403)
+            key = self.key()
+            page = self.client.get("/excel", base_url="https://localhost")
+            self.assertEqual(page.status_code, 200)
+            self.assertIn('type="password"', page.text)
+            self.assertNotIn(key, page.text)
+            self.assertNotIn("Участник Тестовый", page.text)
+            self.assertTrue(page.cache_control.no_store)
+            self.assertEqual(self.client.post("/excel", data={"password": key}).status_code, 403)
+            self.assertEqual(self.download(key, headers={"Sec-Fetch-Site": "cross-site"}).status_code, 403)
+            self.assertEqual(self.download("", query_string={"password": key}).status_code, 403)
+            denied = self.download("ошибка")
+            self.assertEqual(denied.status_code, 403)
+            self.assertNotIn("Участник Тестовый", denied.text)
+            self.assertTrue(denied.cache_control.no_store)
+            for path in ("/excel.key", "/data/excel.key", "/excel.sh", "/templates/excel.html"):
+                self.assertEqual(self.client.get(path).status_code, 404)
+            server.DATABASE.with_name("excel.key").write_bytes(b"")
+            self.assertEqual(self.download("").status_code, 403)
+            build.assert_not_called()
+
+    def test_rotation(self):
+        original = self.key()
+        server.initialize()
+        self.assertEqual(self.key(), original)
+        replacement = self.key("--rotate")
+        self.assertNotEqual(original, replacement)
+        self.assertEqual(self.download(original).status_code, 403)
+        result = self.download(replacement)
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(export.matching_rows(io.BytesIO(result.data), []), 0)
+
+    @patch("export.requests.get", side_effect=AssertionError)
+    @patch("export.requests.put", side_effect=AssertionError)
+    def test_live_snapshot_without_disk(self, put, get):
+        key = self.key()
+        self.assertEqual(self.post(form(church="=1+2")), 201)
+        first = self.download(key)
+        self.assertEqual(first.status_code, 200)
+        self.assertTrue(first.cache_control.no_store)
+        self.assertTrue(first.cache_control.private)
+        self.assertIn("attachment", first.headers["Content-Disposition"])
+        self.assertIn(".xlsx", first.headers["Content-Disposition"])
+        self.assertEqual(first.mimetype, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        self.assertEqual(export.matching_rows(io.BytesIO(first.data), self.rows()), 1)
+        self.assertEqual(self.post(form(plan="lunch", children="yes", ages=[4], childMeals="yes")), 201)
+        server.READY.clear()
+        result = self.client.post("/excel", data={"password": key},
+                                  headers={"X-Forwarded-Proto": "https"})
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(export.matching_rows(io.BytesIO(result.data), self.rows()), 2)
+        with closing(openpyxl.load_workbook(io.BytesIO(result.data))) as book:
+            self.assertFalse(book.active.protection.sheet)
+            self.assertEqual(book.active["E2"].data_type, "s")
+            self.assertEqual(book.active["K3"].value, "4")
+        get.assert_not_called()
+        put.assert_not_called()
+
+
 class ResetTests(RegistrationCase):
     def setUp(self):
         super().setUp()

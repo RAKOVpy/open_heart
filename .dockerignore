@@ -1,6 +1,8 @@
 *
 !assets/
 !assets/**
+!templates/
+!templates/excel.html
 !requirements.txt
 !index.html
 !style.css

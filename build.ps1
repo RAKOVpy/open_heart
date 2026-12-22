@@ -9,7 +9,8 @@ try {
     $files = @('index.html', 'style.css', 'main.js', $calendar, 'assets',
                'compose.yaml', 'Dockerfile', '.dockerignore', '.env.example',
                'server.py', 'export.py', 'requirements.txt', 'README.md',
-               'deploy.sh', 'deploy', 'compose.edge.yaml', 'reset.sh', 'reset.py')
+               'deploy.sh', 'deploy', 'compose.edge.yaml', 'reset.sh', 'reset.py',
+               'excel.sh', 'templates')
     Compress-Archive -LiteralPath $files -DestinationPath $archive -Force
 
     # Одна автономная копия для просмотра и пересылки.
