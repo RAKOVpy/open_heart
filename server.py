@@ -5,6 +5,7 @@ import logging
 import os
 import re
 import secrets
+import socket
 import sqlite3
 import tempfile
 import threading
@@ -162,8 +163,8 @@ def assets(filename):
 
 @app.route("/excel", methods=["GET", "POST"])
 def download_excel():
-    # На VPS HTTPS завершается на Caddy, приложение доступно через внутреннюю сеть.
-    if not request.is_secure and request.headers.get("X-Forwarded-Proto") != "https":
+    # Схему определяет Waitress после проверки адреса прокси.
+    if not request.is_secure:
         abort(403)
     if request.method != "POST":
         return render_template("excel.html")
@@ -247,6 +248,18 @@ def worker():
             time.sleep(delay)
 
 
+def proxy_options():
+    proxy = os.getenv("TRUSTED_PROXY", "").strip()
+    if not proxy:
+        return {}
+    try:
+        address = socket.gethostbyname(proxy)
+    except OSError:
+        logging.warning("Не удалось определить адрес TRUSTED_PROXY. Выгрузка Excel закрыта.")
+        return {}
+    return {"trusted_proxy": address, "trusted_proxy_headers": {"x-forwarded-proto"}}
+
+
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
     os.umask(0o077)
@@ -256,4 +269,5 @@ if __name__ == "__main__":
     else:
         logging.warning("Нет токена Диска. Включён просмотр без приёма заявок.")
     serve(app, host=os.getenv("BIND_HOST", "127.0.0.1"), port=8080,
-          threads=4, max_request_body_size=8192, max_request_header_size=16384)
+          threads=4, max_request_body_size=8192, max_request_header_size=16384,
+          **proxy_options())

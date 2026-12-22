@@ -13,6 +13,20 @@ fi
 # На обновлениях действующий прокси и его сертификаты не перенастраиваются.
 update() {
     if [ "$1" = edge ]; then
+        # При первой установке имя передано явно. На старых установках
+        # post-merge знает только режим, поэтому ищем единственный HTTPS-прокси.
+        if [ -n "${2:-}" ]; then
+            export TRUSTED_PROXY="$2"
+        elif [ -z "${TRUSTED_PROXY:-}" ] && ! grep -q '^TRUSTED_PROXY=' .env; then
+            proxies=$(docker ps --filter network=edge --filter publish=443/tcp --format '{{.Names}}')
+            if [ "$(printf '%s\n' "$proxies" | grep -c .)" = 1 ] &&
+                docker inspect -f '{{range .Mounts}}{{println .Destination}}{{end}}' "$proxies" |
+                    grep -qx '/etc/caddy/edge'; then
+                export TRUSTED_PROXY="$proxies"
+            else
+                echo "Не удалось однозначно определить Caddy. Укажите TRUSTED_PROXY в .env для Excel." >&2
+            fi
+        fi
         docker compose -f compose.yaml -f compose.edge.yaml up -d --build --wait site
         return
     fi
@@ -62,7 +76,7 @@ case "$mode" in
     caddy|nginx|external) ;;
     *) fail "Режимы: auto, caddy, nginx, edge, external" ;;
 esac
-update "$mode"
+update "$mode" "${2:-}"
 if [ "$mode" = edge ]; then
     sh deploy/edge.sh "$2"
 fi

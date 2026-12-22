@@ -1,4 +1,5 @@
 import io
+import os
 import secrets
 import sqlite3
 import tempfile
@@ -10,6 +11,8 @@ from unittest.mock import Mock, patch
 
 import openpyxl
 import requests
+from waitress import create_server
+from werkzeug.test import Client
 
 import export
 import reset
@@ -327,6 +330,38 @@ class ExcelTests(RegistrationCase):
         return self.client.post("/excel", base_url="https://localhost",
                                 data={"password": password}, **kwargs)
 
+    @patch.dict(os.environ, TRUSTED_PROXY="proxy-container")
+    @patch("server.socket.gethostbyname", return_value="172.19.0.3")
+    def test_waitress_https_via_caddy(self, lookup):
+        opts = server.proxy_options()
+        lookup.assert_called_once_with("proxy-container")
+        httpd = create_server(server.app, host="127.0.0.1", port=0, **opts)
+        self.addCleanup(httpd.close)
+        self.addCleanup(httpd.task_dispatcher.shutdown)
+        # Включает реальную обработку заголовков Waitress перед Flask.
+        client = Client(httpd.application)
+        proxy = {"REMOTE_ADDR": "172.19.0.3"}
+        headers = {"X-Forwarded-Proto": "https"}
+        self.assertEqual(client.get("/excel", environ_overrides=proxy).status_code, 403)
+        self.assertEqual(client.get("/excel", headers=headers,
+                                    environ_overrides={"REMOTE_ADDR": "172.19.0.4"}).status_code, 403)
+        page = client.get("/excel", headers=headers, environ_overrides=proxy)
+        self.assertEqual(page.status_code, 200)
+        self.assertIn('type="password"', page.text)
+        self.assertEqual(client.post("/excel", data={"password": "wrong"}, headers=headers,
+                                     environ_overrides=proxy).status_code, 403)
+        result = client.post("/excel", data={"password": self.key()}, headers=headers,
+                             environ_overrides=proxy)
+        self.assertEqual(result.status_code, 200)
+        self.assertIn("attachment", result.headers["Content-Disposition"])
+
+    def test_unknown_proxy(self):
+        with patch.dict(os.environ, TRUSTED_PROXY=""):
+            self.assertEqual(server.proxy_options(), {})
+        with patch.dict(os.environ, TRUSTED_PROXY="proxy-container"), \
+                patch("server.socket.gethostbyname", side_effect=OSError), self.assertLogs(level="WARNING"):
+            self.assertEqual(server.proxy_options(), {})
+
     def test_private_export(self):
         self.assertEqual(self.post(form()), 201)
         with patch("server.workbook") as build:
@@ -378,8 +413,7 @@ class ExcelTests(RegistrationCase):
         self.assertEqual(export.matching_rows(io.BytesIO(first.data), self.rows()), 1)
         self.assertEqual(self.post(form(plan="lunch", children="yes", ages=[4], childMeals="yes")), 201)
         server.READY.clear()
-        result = self.client.post("/excel", data={"password": key},
-                                  headers={"X-Forwarded-Proto": "https"})
+        result = self.download(key)
         self.assertEqual(result.status_code, 200)
         self.assertEqual(export.matching_rows(io.BytesIO(result.data), self.rows()), 2)
         with closing(openpyxl.load_workbook(io.BytesIO(result.data))) as book:
