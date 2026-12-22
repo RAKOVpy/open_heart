@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Список участников · Открытое сердце</title>
+  <link rel="icon" href="/assets/brand/icon-192.png">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/assets/excel.css">
+</head>
+<body>
+  <main class="export">
+    <img class="landscape" src="/assets/sunrise.webp" alt="">
+    <a class="brand" href="/">
+      <img src="/assets/brand/logo-mark-transparent.png" width="50" height="52" alt="">
+      <span>Открытое сердце<small>Душепопечительский центр</small></span>
+    </a>
+    <section aria-labelledby="title">
+      <p class="hero-date">26–27 февраля 2027</p>
+      <h1 id="title">Список <em>участников</em></h1>
+      <p class="intro">В файл войдут все заявки, полученные на&nbsp;сайте к&nbsp;моменту скачивания.</p>
+      <form method="post" action="/excel">
+        <label for="password">Пароль организатора</label>
+        <input id="password" name="password" type="password" autocomplete="current-password"
+               required maxlength="128" {% if error %}aria-invalid="true" aria-describedby="error" autofocus{% endif %}>
+        {% if error %}<p id="error" role="alert">{{ error }}</p>{% endif %}
+        <button class="button" type="submit">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>
+          </svg>
+          Скачать Excel
+        </button>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

@@ -1,6 +1,8 @@
 *
 !assets/
 !assets/**
+!templates/
+!templates/excel.html
 !requirements.txt
 !index.html
 !style.css
@@ -8,3 +10,4 @@
 !open-heart-2027.ics
 !server.py
 !export.py
+!reset.py

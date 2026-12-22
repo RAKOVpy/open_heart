@@ -62,8 +62,9 @@ def workbook(entries, password):
                 sheet.write_string(row, col, values[col])
             sheet.write_row(row, 5, values[5:])
         sheet.autofilter(0, 0, max(1, len(entries)), len(TITLES) - 1)
-        # Запретить случайные правки. Чтение и фильтр существующих строк доступны.
-        sheet.protect(password, {"autofilter": True})
+        # На Диске защищаем оригинал, локальную копию можно редактировать.
+        if password is not None:
+            sheet.protect(password, {"autofilter": True})
     return output.getvalue()
 
 
@@ -181,9 +182,26 @@ def has_protection(data):
     return False
 
 
+def confirm_on(db, last, digest):
+    db.execute("UPDATE sync SET exported=?, checksum=?, pending=NULL", (last, digest))
+
+
 def confirm(database, last, digest):
     with database() as db:
-        db.execute("UPDATE sync SET exported=?, checksum=?, pending=NULL", (last, digest))
+        confirm_on(db, last, digest)
+
+
+def verify_revision(token, state, remote, entries):
+    """Запрещает перезапись чужих данных. Возвращает True для полной пересохранённой выгрузки."""
+    if not remote or remote in (state["checksum"], state["pending"]):
+        return False
+    if not state["checksum"]:
+        # При первом подключении даже похожий файл может быть чужим.
+        raise TableChanged()
+    data = download_sheet(token, remote)
+    count = matching_rows(data, entries)
+    logging.info("Сверены строки таблицы с базой: %d из %d.", count, len(entries))
+    return count == len(entries) and has_protection(data)
 
 
 def sync_sheet(database, token):
@@ -196,19 +214,18 @@ def sync_sheet(database, token):
     password = state["sheet_password"]
     if password and remote and remote == state["checksum"] and last == state["exported"]:
         return
-    changed = remote and remote not in (state["checksum"], state["pending"])
-    if changed and not state["checksum"]:
-        # При первом подключении даже похожий файл может быть чужим.
-        raise TableChanged()
     with database() as db:
         entries = db.execute("SELECT * FROM entries WHERE seq <= ? ORDER BY seq", (last,)).fetchall()
-    if changed:
-        data = download_sheet(token, remote)
-        count = matching_rows(data, entries)
-        logging.info("Сверены строки таблицы с базой: %d из %d.", count, len(entries))
-        if password and count == len(entries) and has_protection(data):
-            confirm(database, last, remote)
-            return
+    if verify_revision(token, state, remote, entries) and password:
+        confirm(database, last, remote)
+        return
+    digest = upload_sheet(database, token, remote, password, entries)
+    confirm(database, last, digest)
+    logging.info("Таблица обновлена. Заявок: %d", len(entries))
+
+
+def upload_sheet(database, token, remote, password, entries):
+    # Вызывающий код подтверждает выгрузку вместе с нужными изменениями базы.
     password = password or secrets.token_urlsafe(10)
     content = workbook(entries, password)
     # Диск возвращает md5 как метаданные файла. Помним и незавершённую отправку.
@@ -227,7 +244,5 @@ def sync_sheet(database, token):
     for wait in (0, 1, 2, 4, 8):
         time.sleep(wait)
         if checksum(token) == digest:
-            confirm(database, last, digest)
-            logging.info("Таблица обновлена. Заявок: %d", len(entries))
-            return
+            return digest
     raise TimeoutError("Файл ещё не появился на Диске")

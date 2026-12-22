@@ -1,8 +1,10 @@
 import io
 import secrets
+import sqlite3
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing, redirect_stdout
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -10,6 +12,7 @@ import openpyxl
 import requests
 
 import export
+import reset
 import server
 
 
@@ -20,7 +23,7 @@ def form(**changes):
                  "consent": True}, **changes)
 
 
-class RegistrationTests(unittest.TestCase):
+class RegistrationCase(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -51,6 +54,8 @@ class RegistrationTests(unittest.TestCase):
         self.assertTrue(sheet.auto_filter.ref)
         return sheet.protection.password
 
+
+class RegistrationTests(RegistrationCase):
     @patch("export.time.sleep")
     @patch("export.transfer_url", return_value="https://up.dst.yandex.net/path")
     @patch("export.requests.put")
@@ -111,7 +116,7 @@ class RegistrationTests(unittest.TestCase):
         with self.client.get("/") as page:
             self.assertEqual(page.status_code, 200)
         for url in ("/.env", "/data/registrations.sqlite3", "/server.py", "/assets/../.env",
-                    "/export.py", "/README.md", "/Готово/Открытое сердце.html"):
+                    "/export.py", "/reset.py", "/reset.sh", "/README.md", "/Готово/Открытое сердце.html"):
             self.assertEqual(self.client.get(url).status_code, 404)
         self.assertEqual(self.rows(), [])
 
@@ -308,3 +313,210 @@ class RegistrationTests(unittest.TestCase):
         with self.assertLogs(level="WARNING"), self.assertRaises(export.TableChanged):
             export.sync_sheet(server.database, "dummy")
         self.assertEqual(put.call_count, 6)
+
+
+class ExcelTests(RegistrationCase):
+    def key(self, *args):
+        result = server.app.test_cli_runner().invoke(args=["excel", *args])
+        self.assertEqual(result.exit_code, 0)
+        key = server.DATABASE.with_name("excel.key").read_text()
+        self.assertIn(key, result.output)
+        return key
+
+    def download(self, password, **kwargs):
+        return self.client.post("/excel", base_url="https://localhost",
+                                data={"password": password}, **kwargs)
+
+    def test_private_export(self):
+        self.assertEqual(self.post(form()), 201)
+        with patch("server.workbook") as build:
+            for value in ("", "любой пароль", "A" * 32):
+                self.assertEqual(self.download(value).status_code, 403)
+            key = self.key()
+            page = self.client.get("/excel", base_url="https://localhost")
+            self.assertEqual(page.status_code, 200)
+            self.assertIn('type="password"', page.text)
+            self.assertNotIn(key, page.text)
+            self.assertNotIn("Участник Тестовый", page.text)
+            self.assertTrue(page.cache_control.no_store)
+            self.assertEqual(self.client.post("/excel", data={"password": key}).status_code, 403)
+            self.assertEqual(self.download(key, headers={"Sec-Fetch-Site": "cross-site"}).status_code, 403)
+            self.assertEqual(self.download("", query_string={"password": key}).status_code, 403)
+            denied = self.download("ошибка")
+            self.assertEqual(denied.status_code, 403)
+            self.assertNotIn("Участник Тестовый", denied.text)
+            self.assertTrue(denied.cache_control.no_store)
+            for path in ("/excel.key", "/data/excel.key", "/excel.sh", "/templates/excel.html"):
+                self.assertEqual(self.client.get(path).status_code, 404)
+            server.DATABASE.with_name("excel.key").write_bytes(b"")
+            self.assertEqual(self.download("").status_code, 403)
+            build.assert_not_called()
+
+    def test_rotation(self):
+        original = self.key()
+        server.initialize()
+        self.assertEqual(self.key(), original)
+        replacement = self.key("--rotate")
+        self.assertNotEqual(original, replacement)
+        self.assertEqual(self.download(original).status_code, 403)
+        result = self.download(replacement)
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(export.matching_rows(io.BytesIO(result.data), []), 0)
+
+    @patch("export.requests.get", side_effect=AssertionError)
+    @patch("export.requests.put", side_effect=AssertionError)
+    def test_live_snapshot_without_disk(self, put, get):
+        key = self.key()
+        self.assertEqual(self.post(form(church="=1+2")), 201)
+        first = self.download(key)
+        self.assertEqual(first.status_code, 200)
+        self.assertTrue(first.cache_control.no_store)
+        self.assertTrue(first.cache_control.private)
+        self.assertIn("attachment", first.headers["Content-Disposition"])
+        self.assertIn(".xlsx", first.headers["Content-Disposition"])
+        self.assertEqual(first.mimetype, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        self.assertEqual(export.matching_rows(io.BytesIO(first.data), self.rows()), 1)
+        self.assertEqual(self.post(form(plan="lunch", children="yes", ages=[4], childMeals="yes")), 201)
+        server.READY.clear()
+        result = self.client.post("/excel", data={"password": key},
+                                  headers={"X-Forwarded-Proto": "https"})
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(export.matching_rows(io.BytesIO(result.data), self.rows()), 2)
+        with closing(openpyxl.load_workbook(io.BytesIO(result.data))) as book:
+            self.assertFalse(book.active.protection.sheet)
+            self.assertEqual(book.active["E2"].data_type, "s")
+            self.assertEqual(book.active["K3"].value, "4")
+        get.assert_not_called()
+        put.assert_not_called()
+
+
+class ResetTests(RegistrationCase):
+    def setUp(self):
+        super().setUp()
+        self.enterContext(patch.object(server, "TOKEN", "dummy"))
+        self.enterContext(patch("export.time.sleep"))
+        self.enterContext(patch("export.transfer_url", return_value="https://up.dst.yandex.net/path"))
+        self.enterContext(patch("export.checksum", side_effect=self.checksum))
+        self.enterContext(patch("export.download_sheet", side_effect=lambda *args: io.BytesIO(self.file)))
+        self.put = self.enterContext(patch("export.requests.put", side_effect=self.upload))
+        self.assertEqual(self.post(form()), 201)
+        self.assertEqual(self.post(form(plan="lunch")), 201)
+        self.file = None
+        export.sync_sheet(server.database, server.TOKEN)
+        self.put.reset_mock()
+
+    def checksum(self, token):
+        if self.file is not None:
+            return export.hashlib.md5(self.file, usedforsecurity=False).hexdigest()
+
+    def upload(self, url, data, **kwargs):
+        self.file = data
+        return Mock(status_code=201)
+
+    def run_command(self, reply, status):
+        out = io.StringIO()
+        with patch("sys.stdin", io.StringIO(reply)), redirect_stdout(out):
+            self.assertEqual(reset.main(), status)
+        self.assertNotIn(server.TOKEN, out.getvalue())
+        self.assertNotIn("Участник Тестовый", out.getvalue())
+        return out.getvalue()
+
+    def backups(self):
+        return list((server.DATABASE.parent / "backups").glob("*.sqlite3"))
+
+    def test_reset_and_next_registration(self):
+        before = self.rows()
+        protection = self.check_protection(self.file)
+        message = self.run_command("RESET 2\n", 0)
+        self.assertIn("Заявок в базе: 2", message)
+        self.assertEqual(len(self.backups()), 1)
+        with closing(sqlite3.connect(self.backups()[0])) as backup:
+            self.assertEqual(backup.execute("SELECT * FROM entries ORDER BY seq").fetchall(),
+                             [tuple(row) for row in before])
+            self.assertEqual(backup.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+        self.assertEqual(self.rows(), [])
+        self.assertEqual(export.matching_rows(io.BytesIO(self.file), []), 0)
+        self.assertEqual(self.check_protection(self.file), protection)
+        with server.database() as db:
+            state = db.execute("SELECT * FROM sync").fetchone()
+            self.assertEqual(state["exported"], 0)
+            self.assertEqual(state["checksum"], self.checksum(server.TOKEN))
+            self.assertIsNone(state["pending"])
+        self.run_command("", 0)
+        self.put.assert_called_once()
+        self.assertEqual(len(self.backups()), 1)
+        self.assertEqual(self.post(form()), 201)
+        self.assertEqual(self.rows()[0]["seq"], 1)
+        export.sync_sheet(server.database, server.TOKEN)
+        self.assertEqual(export.matching_rows(io.BytesIO(self.file), self.rows()), 1)
+
+    def test_cancel_or_missing_token(self):
+        for reply in ("", "\n", "yes\n", "RESET 1\n"):
+            self.run_command(reply, 1)
+        with patch.object(server, "TOKEN", ""):
+            with redirect_stdout(io.StringIO()), patch("builtins.input", return_value="RESET 2"):
+                self.assertEqual(reset.main(), 1)
+        self.assertEqual(len(self.rows()), 2)
+        self.assertFalse(self.backups())
+        self.put.assert_not_called()
+
+    def test_failed_backup(self):
+        with patch("reset.tempfile.mkstemp", side_effect=OSError("dummy")):
+            self.run_command("RESET 2\n", 1)
+        self.assertEqual(len(self.rows()), 2)
+        self.put.assert_not_called()
+
+    def test_edited_sheet(self):
+        book = openpyxl.load_workbook(io.BytesIO(self.file))
+        book.active["D2"] = "Изменено вручную"
+        edited = io.BytesIO()
+        book.save(edited)
+        book.close()
+        self.file = edited.getvalue()
+        with self.assertLogs(level="WARNING"):
+            self.run_command("RESET 2\n", 1)
+        self.assertEqual(len(self.rows()), 2)
+        self.put.assert_not_called()
+
+    def test_resaved_sheet(self):
+        book = openpyxl.load_workbook(io.BytesIO(self.file))
+        book.active.column_dimensions["A"].width = 15
+        edited = io.BytesIO()
+        book.save(edited)
+        book.close()
+        self.file = edited.getvalue()
+        self.run_command("RESET 2\n", 0)
+        self.assertEqual(self.rows(), [])
+        self.assertEqual(export.matching_rows(io.BytesIO(self.file), []), 0)
+
+    def test_new_registration_before_confirmation(self):
+        def new_entry(prompt):
+            self.assertEqual(self.post(form()), 201)
+            return "RESET 2"
+        with patch("builtins.input", side_effect=new_entry):
+            self.run_command("", 1)
+        self.assertEqual(len(self.rows()), 3)
+        self.put.assert_not_called()
+
+    def test_new_registration_during_upload(self):
+        def new_entry(*args, **kwargs):
+            self.assertEqual(self.post(form()), 201)
+            return self.upload(*args, **kwargs)
+        self.put.side_effect = new_entry
+        self.run_command("RESET 2\n", 1)
+        self.assertEqual(len(self.rows()), 3)
+        self.put.side_effect = self.upload
+        export.sync_sheet(server.database, server.TOKEN)
+        self.assertEqual(export.matching_rows(io.BytesIO(self.file), self.rows()), 3)
+
+    def test_upload_not_confirmed(self):
+        def timeout(*args, **kwargs):
+            self.upload(*args, **kwargs)
+            raise requests.Timeout("dummy")
+        self.put.side_effect = timeout
+        self.run_command("RESET 2\n", 1)
+        self.assertEqual(len(self.rows()), 2)
+        self.assertEqual(len(self.backups()), 1)
+        self.put.side_effect = self.upload
+        export.sync_sheet(server.database, server.TOKEN)
+        self.assertEqual(export.matching_rows(io.BytesIO(self.file), self.rows()), 2)
