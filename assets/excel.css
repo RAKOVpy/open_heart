@@ -31,7 +31,7 @@
 .export .intro { font-size: 17px; line-height: 1.55; color: var(--body); text-wrap: pretty; }
 .export form { margin-top: 30px; }
 .export label { font-size: 15px; font-weight: 700; }
-.export input {
+.export input[type="password"] {
   display: block;
   width: 100%;
   margin-top: 7px;
@@ -45,6 +45,38 @@
 .export input:focus { outline: 2px solid var(--rust); outline-offset: -2px; }
 #error { margin-top: 8px; color: #9c2c0c; font-size: 14px; font-weight: 600; }
 .export .button { width: 100%; gap: 12px; margin-top: 20px; }
+.summary {
+  display: flex;
+  align-items: stretch;
+  padding-block: 20px;
+  border-block: 1px solid #dbc8b7;
+  margin: 34px 0 0;
+  font-variant-numeric: tabular-nums;
+}
+.summary div:first-child {
+  padding-right: clamp(18px, 3vw, 42px);
+  margin-right: clamp(18px, 3vw, 42px);
+  border-right: 1px solid #dbc8b7;
+}
+.summary dt { color: var(--body); font-weight: 600; font-size: 14px; white-space: nowrap; }
+.summary dd { margin: 6px 0 0; font-size: 20px; font-weight: 750; line-height: 1.35; }
+#total { color: var(--rust); font-size: 42px; line-height: 1.1; }
+#zone:not([hidden]) { display: block; font-size: 13px; font-weight: 500; color: var(--body); }
+#comparison { font-size: 15px; line-height: 1.45; color: var(--body); margin-top: 16px; text-wrap: pretty; }
+.export .actions { margin-top: 4px; }
+.summary-links { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
+.summary-links button, .summary-links a { min-height: 44px; font-size: 15px; }
+.summary-links button { color: var(--body); font-weight: 600; }
+.summary-links :is(button, a):hover { text-decoration: underline; text-underline-offset: 4px; }
+#refresh[aria-busy="true"] .icon { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (max-width: 930px) {
+  .summary { margin-top: 24px; padding-block: 16px; }
+  .summary div:first-child { padding-right: 16px; margin-right: 16px; }
+  .summary dd { font-size: 17px; }
+  .summary dt, #zone:not([hidden]) { font-size: 12px; }
+  #total { font-size: 36px; }
+}
 @media (max-width: 760px) {
   .export { padding: 22px max(22px, 6vw); grid-template-rows: auto auto; align-content: start; }
   .export .landscape { top: 0; height: clamp(240px, 40svh, 380px); object-position: 85% center; }
@@ -61,4 +93,8 @@
   .export h1 { font-size: clamp(53px, 15vw, 78px); margin-block: 12px 20px; }
   .export .intro { font-size: 16px; }
   .export form { margin-top: 22px; }
+}
+@media (max-width: 370px) {
+  .summary div:first-child { padding-right: 10px; margin-right: 10px; }
+  .summary dd { font-size: 15px; }
 }

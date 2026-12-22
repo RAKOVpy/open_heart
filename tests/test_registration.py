@@ -330,6 +330,68 @@ class ExcelTests(RegistrationCase):
         return self.client.post("/excel", base_url="https://localhost",
                                 data={"password": password}, **kwargs)
 
+    def summary(self):
+        return self.client.get("/excel?summary=1", base_url="https://localhost")
+
+    def action(self, name):
+        return self.client.post("/excel", base_url="https://localhost", data={"action": name})
+
+    def login(self, key):
+        return self.client.post("/excel", base_url="https://localhost",
+                                data={"action": "login", "password": key})
+
+    @patch("server.workbook")
+    def test_summary_before_download(self, build):
+        key = self.key()
+        self.assertEqual(self.summary().status_code, 403)
+        self.assertEqual(self.action("download").status_code, 403)
+        response = self.login(key)
+        self.assertEqual(response.status_code, 303)
+        cookie = response.headers["Set-Cookie"]
+        for flag in ("Secure", "HttpOnly", "SameSite=Strict", "Path=/excel"):
+            self.assertIn(flag, cookie)
+        self.assertNotIn(key, cookie)
+        self.assertEqual(self.summary().json, {"count": 0, "latest": None, "comparison": None})
+        page = self.client.get("/excel", base_url="https://localhost")
+        self.assertIn("Заявок пока нет", page.text)
+        submission = form()
+        self.assertEqual(self.post(submission), 201)
+        with server.database() as db:
+            db.execute("UPDATE entries SET created='2026-12-22T22:30:45+00:00'")
+        self.assertEqual(self.post(submission), 200)
+        stats = self.summary()
+        self.assertTrue(stats.cache_control.no_store)
+        self.assertEqual(stats.json, {"count": 1, "latest": "23.12.2026, 03:30:45", "comparison": None})
+        self.assertEqual(self.post(form()), 201)
+        server.READY.clear()
+        self.assertEqual(self.summary().json["count"], 2)
+        self.assertEqual(self.action("logout").status_code, 303)
+        self.assertEqual(self.summary().status_code, 403)
+        self.assertEqual(self.action("download").status_code, 403)
+        build.assert_not_called()
+
+    def test_summary_compares_actual_download(self):
+        self.login(self.key())
+        self.assertEqual(self.post(form()), 201)
+        self.assertIsNone(self.summary().json["comparison"])
+        self.assertEqual(self.action("download").status_code, 200)
+        self.assertIn("совпадает", self.summary().json["comparison"])
+        self.assertEqual(self.post(form()), 201)
+        self.assertIn("изменился", self.summary().json["comparison"])
+        self.assertEqual(self.action("download").status_code, 200)
+        self.assertIn("совпадает", self.summary().json["comparison"])
+        self.assertEqual(self.client.get("/excel?summary=1").status_code, 403)
+        self.key("--rotate")
+        self.assertEqual(self.summary().status_code, 403)
+        self.assertEqual(self.action("download").status_code, 403)
+
+    def test_summary_session_expiration(self):
+        self.login(self.key())
+        self.assertEqual(self.summary().status_code, 200)
+        with patch.object(server, "EXCEL_SESSION_SECONDS", -1):
+            self.assertEqual(self.summary().status_code, 403)
+            self.assertEqual(self.action("download").status_code, 403)
+
     @patch.dict(os.environ, TRUSTED_PROXY="proxy-container")
     @patch("server.socket.gethostbyname", return_value="172.19.0.3")
     def test_waitress_https_via_caddy(self, lookup):

@@ -1,4 +1,5 @@
 """Приём заявок, выгрузка Excel для организатора и синхронизация с Яндекс Диском."""
+import hashlib
 import io
 import json
 import logging
@@ -15,7 +16,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import click
-from flask import Flask, abort, render_template, request, send_file, send_from_directory
+from flask import Flask, abort, redirect, render_template, request, send_file, send_from_directory
+from itsdangerous import BadSignature, TimestampSigner
 from waitress import serve
 
 from export import DAYS, PLANS, TableChanged, sync_sheet, workbook
@@ -23,6 +25,8 @@ from export import DAYS, PLANS, TableChanged, sync_sheet, workbook
 ROOT = Path(__file__).parent.resolve()
 DATABASE = Path(os.getenv("DATA_DIR", ROOT / "data")) / "registrations.sqlite3"
 EKB = timezone(timedelta(hours=5))
+EXCEL_SESSION_SECONDS = 30 * 60
+EXCEL_COOKIE = {"path": "/excel", "secure": True, "httponly": True, "samesite": "Strict"}
 TOKEN = os.getenv("YANDEX_DISK_TOKEN", "").strip()
 ENABLED = os.getenv("REGISTRATION_OPEN", "true").lower() == "true"
 READY = threading.Event()
@@ -161,30 +165,97 @@ def assets(filename):
     return send_from_directory(ROOT / "assets", filename)
 
 
+def excel_version(count, last_entry):
+    # Записи только добавляются либо очищаются целиком. Идентификатор отличает
+    # новые заявки от старых при совпадении номера и времени после очистки.
+    last_id = last_entry["request_id"] if last_entry else ""
+    return hashlib.sha256(f"{count}/{last_id}".encode()).hexdigest()
+
+
+def excel_summary():
+    # Оба показателя из одного снимка базы, без чтения ответов и сборки XLSX.
+    with database() as db:
+        row = db.execute("""
+            SELECT (SELECT count(*) FROM entries) AS total, created, request_id
+            FROM entries ORDER BY seq DESC LIMIT 1
+        """).fetchone()
+    count = row["total"] if row else 0
+    latest = None
+    if row:
+        latest = datetime.fromisoformat(row["created"]).astimezone(EKB).strftime("%d.%m.%Y, %H:%M:%S")
+    previous = request.cookies.get("excel_version")
+    comparison = None
+    if previous:
+        comparison = ("Список совпадает с последней выгрузкой в этом браузере."
+                      if previous == excel_version(count, row) else
+                      "Список изменился после последней выгрузки в этом браузере.")
+    return {"count": count, "latest": latest, "comparison": comparison}
+
+
+def excel_session_valid(signer):
+    cookie = request.cookies.get("excel_session")
+    if not signer or not cookie:
+        return False
+    try:
+        return signer.unsign(cookie, max_age=EXCEL_SESSION_SECONDS) == b"organizer"
+    except BadSignature:
+        return False
+
+
 @app.route("/excel", methods=["GET", "POST"])
-def download_excel():
+def excel_page():
     # Схему определяет Waitress после проверки адреса прокси.
     if not request.is_secure:
         abort(403)
+    key = excel_key()
+    signer = TimestampSigner(key, salt="excel-session") if key else None
+    authenticated = excel_session_valid(signer)
     if request.method != "POST":
-        return render_template("excel.html")
+        if request.args.get("summary") == "1":
+            if not authenticated:
+                abort(403)
+            return excel_summary()
+        return render_template("excel.html", summary=excel_summary() if authenticated else None)
     if (request.mimetype != "application/x-www-form-urlencoded"
             or request.headers.get("Sec-Fetch-Site") == "cross-site"):
         abort(403)
-    key = excel_key()
+    action = request.form.get("action")
+    if action == "logout":
+        response = redirect("/excel", code=303)
+        response.delete_cookie("excel_session", **EXCEL_COOKIE)
+        response.delete_cookie("excel_version", **EXCEL_COOKIE)
+        return response
+    if action == "download":
+        if not authenticated:
+            return render_template("excel.html", error="Введите пароль ещё раз, чтобы скачать список."), 403
+        return download_excel()
+
     supplied = request.form.get("password", "").strip().encode("utf-8")
     if key is None or not secrets.compare_digest(key, supplied):
         return render_template("excel.html", error="Проверьте пароль организатора и попробуйте ещё раз."), 403
+    if action == "login":
+        response = redirect("/excel", code=303)
+        response.set_cookie("excel_session", signer.sign(b"organizer").decode("ascii"),
+                            max_age=EXCEL_SESSION_SECONDS, **EXCEL_COOKIE)
+        return response
+    # Для уже открытых страниц с прежней формой скачивания по паролю.
+    return download_excel()
 
+
+def download_excel():
     with database() as db:
-        entries = db.execute("SELECT seq, created, answers FROM entries ORDER BY seq").fetchall()
+        entries = db.execute("SELECT seq, request_id, created, answers FROM entries ORDER BY seq").fetchall()
     stamp = datetime.now(EKB).strftime("%Y-%m-%d_%H-%M-%S")
-    return send_file(
+    response = send_file(
         io.BytesIO(workbook(entries, password=None)), as_attachment=True,
         download_name=f"open-heart-2027_{stamp}.xlsx",
         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         conditional=False, etag=False,
     )
+    # Версия именно тех строк, которые попали в файл. Она не даёт прав доступа.
+    version = excel_version(len(entries), entries[-1] if entries else None)
+    response.set_cookie("excel_version", version, max_age=30 * 86400, **EXCEL_COOKIE)
+    return response
 
 
 @app.get("/api/status")
